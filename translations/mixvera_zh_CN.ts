@@ -194,6 +194,12 @@
         <translation>未找到 Microsoft Edge</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/media/live_providers.cpp" line="895"/>
+        <location filename="../src/mixvera/ui/media/ndi_runtime.cpp" line="400"/>
+        <source>NDI: %1 · waiting for video</source>
+        <translation>NDI：%1 · 正在等待视频</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/media/live_providers.cpp" line="928"/>
         <source>Could not open NDI source</source>
         <translation>无法打开 NDI 信号源</translation>
@@ -222,12 +228,6 @@
         <location filename="../src/mixvera/ui/media/ndi_runtime.cpp" line="386"/>
         <source>NDI source disconnected</source>
         <translation>NDI 信号源已断开</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/media/live_providers.cpp" line="895"/>
-        <location filename="../src/mixvera/ui/media/ndi_runtime.cpp" line="400"/>
-        <source>NDI: %1 · waiting for video</source>
-        <translation>NDI：%1 · 正在等待视频</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/media/ndi_runtime.cpp" line="402"/>
@@ -291,22 +291,14 @@
         <translation>蓝灰表面与蓝色控制强调。</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/theme.cpp" line="224"/>
+        <source>Light surfaces and dark text for bright control rooms.</source>
+        <translation></translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/theme.cpp" line="228"/>
         <source>Charcoal surfaces with an orange control accent.</source>
         <translation>炭灰表面与橙色控制强调。</translation>
-    </message>
-    <message>
-        <source>OBS-style blue-grey surfaces and a blue control accent.</source>
-        <translation type="vanished">OBS 风格的蓝灰表面与蓝色控件强调色。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/theme.cpp" line="224"/>
-        <source>Light surfaces and dark text for bright control rooms.</source>
-        <translation>明亮的浅色表面与深色文字，适合强光控制室。</translation>
-    </message>
-    <message>
-        <source>vMix-style charcoal surfaces and an orange control accent.</source>
-        <translation type="vanished">vMix 风格的炭黑表面与橙色控件强调色。</translation>
     </message>
 </context>
 <context>
@@ -314,7 +306,7 @@
     <message>
         <location filename="../src/mixvera/ui/media/source_providers.cpp" line="272"/>
         <source>Title package: %1</source>
-        <translation>标题包装：%1</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/media/source_providers.cpp" line="275"/>
@@ -398,61 +390,9 @@
         <translation>添加输入</translation>
     </message>
     <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1032"/>
-        <source>Screen Capture</source>
-        <translation>屏幕采集</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1034"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1182"/>
-        <source>Window Capture</source>
-        <translation>窗口采集</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1030"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1185"/>
-        <source>Camera</source>
-        <translation>摄像头</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1036"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1188"/>
-        <source>Image</source>
-        <translation>图片</translation>
-    </message>
-    <message>
-        <source>Media File</source>
-        <translation type="vanished">媒体文件</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="317"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1046"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1253"/>
-        <source>Title</source>
-        <translation>标题</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="345"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="789"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1048"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1257"/>
-        <source>Colour</source>
-        <translation>纯色</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1050"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1260"/>
-        <source>Test Pattern</source>
-        <translation>测试图案</translation>
-    </message>
-    <message>
-        <source>Type</source>
-        <translation type="vanished">类型</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="620"/>
-        <source>Name</source>
-        <translation>名称</translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="106"/>
+        <source>Choose an input type, then pick a source.</source>
+        <translation>选择输入类型，然后选择信号源。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="119"/>
@@ -493,6 +433,11 @@
         <translation>设备</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="170"/>
+        <source>Select a video or image file</source>
+        <translation>选择视频、音频或图片文件</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="171"/>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="224"/>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="361"/>
@@ -505,9 +450,19 @@
         <translation>浏览…</translation>
     </message>
     <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="421"/>
-        <source>File</source>
-        <translation>文件</translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="176"/>
+        <source>Recent files</source>
+        <translation>最近文件</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="190"/>
+        <source>Video contains alpha channel</source>
+        <translation>视频包含 Alpha 通道</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="192"/>
+        <source>Video is interlaced</source>
+        <translation>视频为隔行扫描</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="205"/>
@@ -530,14 +485,40 @@
         <translation>比分牌</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="209"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="248"/>
+        <source>Subtitle</source>
+        <translation>副标题</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="210"/>
         <source>Rolling Ticker</source>
         <translation>滚动字幕</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="211"/>
+        <source>Title Package</source>
+        <translation>标题包装</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="212"/>
         <source>Style</source>
         <translation>样式</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="223"/>
+        <source>Select a .gtzip or .xaml title package</source>
+        <translation>选择 .gtzip 或 .xaml 标题包装</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="225"/>
+        <source>Elements…</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="235"/>
+        <source>Package</source>
+        <translation>包装文件</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="243"/>
@@ -553,94 +534,6 @@
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="247"/>
         <source>Optional second line for lower thirds</source>
         <translation>下三分之一字幕的可选第二行</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="209"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="248"/>
-        <source>Subtitle</source>
-        <translation>副标题</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="701"/>
-        <source>Zx </source>
-        <translation>Zx </translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="704"/>
-        <source>Zy </source>
-        <translation>Zy </translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1038"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1197"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1339"/>
-        <source>Photos</source>
-        <translation>照片</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1040"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1202"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1344"/>
-        <source>Image Sequence</source>
-        <translation>图片序列</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1042"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1207"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1366"/>
-        <source>Video Playlist</source>
-        <translation>视频播放列表</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="895"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1044"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1211"/>
-        <source>Video Delay</source>
-        <translation>视频延迟</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="106"/>
-        <source>Choose an input type, then pick a source.</source>
-        <translation>选择输入类型，然后选择信号源。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="170"/>
-        <source>Select a video or image file</source>
-        <translation>选择视频、音频或图片文件</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="176"/>
-        <source>Recent files</source>
-        <translation>最近文件</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="190"/>
-        <source>Video contains alpha channel</source>
-        <translation>视频包含 Alpha 通道</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="192"/>
-        <source>Video is interlaced</source>
-        <translation>视频为隔行扫描</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="211"/>
-        <source>Title Package</source>
-        <translation>标题包装</translation>
-    </message>
-    <message>
-        <source>Select a .gtzip, .sinsamtitle or .xaml title package</source>
-        <translation type="vanished">选择 .gtzip、.sinsamtitle 或 .xaml 标题包装</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="225"/>
-        <source>Elements…</source>
-        <translation>元素…</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="235"/>
-        <source>Package</source>
-        <translation>包装文件</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="250"/>
@@ -736,13 +629,29 @@
         <translation>选择标题包装</translation>
     </message>
     <message>
-        <source>GT title packages (*.gtzip *.sinsamtitle *.xaml);;All files (*)</source>
-        <translation type="vanished">GT 标题包装 (*.gtzip *.sinsamtitle *.xaml);;所有文件 (*)</translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="309"/>
+        <source>GT title packages (*.gtzip *.xaml);;All files (*)</source>
+        <translation>GT 标题包装 (*.gtzip *.xaml);;全部文件 (*)</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="317"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1046"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1253"/>
+        <source>Title</source>
+        <translation>标题</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="345"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="789"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1048"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1257"/>
+        <source>Colour</source>
+        <translation>颜色</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="351"/>
         <source>SMPTE Bars</source>
-        <translation>SMPTE 彩条</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="352"/>
@@ -825,6 +734,11 @@
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="417"/>
         <source>Video file to delay</source>
         <translation>要延迟的视频文件</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="421"/>
+        <source>File</source>
+        <translation>文件</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="425"/>
@@ -967,6 +881,12 @@
         <translation>地址</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="581"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="749"/>
+        <source>W </source>
+        <translation>宽 </translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="585"/>
         <source>H </source>
         <translation>高 </translation>
@@ -977,13 +897,19 @@
         <translation>打开专用的 Microsoft Edge 应用窗口并采集其客户区。请保持该窗口可见；关闭窗口将停止输入。</translation>
     </message>
     <message>
-        <source>This vMix input type is not implemented in Mixvera yet.</source>
-        <translation type="vanished">Mixvera 尚未实现此 vMix 输入类型。</translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="601"/>
+        <source>This input type is not implemented in Mixvera yet.</source>
+        <translation>此输入类型尚未在 Mixvera 中实现。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="620"/>
+        <source>Name</source>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="627"/>
         <source>CHROMA KEY</source>
-        <translation>抠像</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="633"/>
@@ -1052,47 +978,24 @@
         <translation>垂直平移，按源高度百分比</translation>
     </message>
     <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1067"/>
-        <source>Bring a browser-based call guest into the production.</source>
-        <translation>将基于浏览器的通话嘉宾接入节目制作。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1069"/>
-        <source>Join a Zoom web meeting and capture it as a source.</source>
-        <translation>加入 Zoom 网络会议并将其采集为信号源。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1090"/>
-        <source>Paste the guest or host meeting link (Meet, Teams, Jitsi, Whereby…)</source>
-        <translation>粘贴嘉宾或主持人的会议链接（Meet、Teams、Jitsi、Whereby…）</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1093"/>
-        <source>Paste the Zoom web-client join link (https://zoom.us/wc/join/…)</source>
-        <translation>粘贴 Zoom 网页客户端加入链接（https://zoom.us/wc/join/…）</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1095"/>
-        <source>https://example.com</source>
-        <translation>https://example.com</translation>
-    </message>
-    <message>
-        <source>Zoom X </source>
-        <translation type="vanished">缩放 X </translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="701"/>
+        <source>Zx </source>
+        <translation>Zx </translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="702"/>
         <source>Horizontal zoom</source>
-        <translation>水平缩放</translation>
+        <translation></translation>
     </message>
     <message>
-        <source>Zoom Y </source>
-        <translation type="vanished">缩放 Y </translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="704"/>
+        <source>Zy </source>
+        <translation>Zy </translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="705"/>
         <source>Vertical zoom</source>
-        <translation>垂直缩放</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="710"/>
@@ -1154,27 +1057,6 @@
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="742"/>
         <source>Crop</source>
         <translation>裁剪</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="581"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="749"/>
-        <source>W </source>
-        <translation>宽 </translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="223"/>
-        <source>Select a .gtzip or .xaml title package</source>
-        <translation>选择 .gtzip 或 .xaml 标题包装</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="309"/>
-        <source>GT title packages (*.gtzip *.xaml);;All files (*)</source>
-        <translation>GT 标题包装 (*.gtzip *.xaml);;全部文件 (*)</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="601"/>
-        <source>This input type is not implemented in Mixvera yet.</source>
-        <translation>此输入类型尚未在 Mixvera 中实现。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="750"/>
@@ -1308,6 +1190,13 @@
         <translation>视频 (*.mp4 *.mov *.mkv *.avi *.webm *.flv);;所有文件 (*)</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="895"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1044"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1211"/>
+        <source>Video Delay</source>
+        <translation>视频延迟</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="900"/>
         <source>Select DVD Image</source>
         <translation>选择 DVD 镜像</translation>
@@ -1318,6 +1207,13 @@
         <translation>光盘镜像 (*.iso *.img);;所有文件 (*)</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="905"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1053"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1215"/>
+        <source>DVD</source>
+        <translation>DVD</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="911"/>
         <source>Select Presentation</source>
         <translation>选择演示文稿</translation>
@@ -1326,6 +1222,13 @@
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="913"/>
         <source>PowerPoint (*.pptx *.ppt *.ppsx *.pptm);;All files (*)</source>
         <translation>PowerPoint (*.pptx *.ppt *.ppsx *.pptm);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="918"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1061"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1234"/>
+        <source>PowerPoint</source>
+        <translation>PowerPoint</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="923"/>
@@ -1355,8 +1258,19 @@
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1030"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1185"/>
+        <source>Camera</source>
+        <translation>摄像头</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1030"/>
         <source>Use a webcam, capture card or virtual camera.</source>
         <translation>使用摄像头、采集卡或虚拟摄像头。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1032"/>
+        <source>Screen Capture</source>
+        <translation>屏幕采集</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1032"/>
@@ -1365,8 +1279,20 @@
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1034"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1182"/>
+        <source>Window Capture</source>
+        <translation>窗口采集</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1034"/>
         <source>Capture one application window.</source>
         <translation>采集单个应用程序窗口。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1036"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1188"/>
+        <source>Image</source>
+        <translation>图片</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1036"/>
@@ -1375,13 +1301,34 @@
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1038"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1197"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1339"/>
+        <source>Photos</source>
+        <translation>照片</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1038"/>
         <source>Play a folder of photos as a slideshow.</source>
         <translation>将文件夹中的照片作为幻灯片播放。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1040"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1202"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1344"/>
+        <source>Image Sequence</source>
+        <translation>图片序列</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1040"/>
         <source>Play numbered PNG or JPEG frames as animation.</source>
         <translation>按编号播放 PNG 或 JPEG 帧序列。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1042"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1207"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1366"/>
+        <source>Video Playlist</source>
+        <translation>视频播放列表</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1042"/>
@@ -1405,23 +1352,19 @@
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1050"/>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1260"/>
+        <source>Test Pattern</source>
+        <translation>测试图案</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1050"/>
         <source>Generate SMPTE or colour bars for setup and testing.</source>
         <translation>生成 SMPTE 或彩条，用于调试和测试。</translation>
     </message>
     <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="905"/>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1053"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1215"/>
-        <source>DVD</source>
-        <translation>DVD</translation>
-    </message>
-    <message>
-        <source>Disc playback is not part of Mixvera.</source>
-        <translation type="vanished">Mixvera 不包含光盘播放功能。</translation>
-    </message>
-    <message>
-        <source>DVD drives and disc menus are not supported.</source>
-        <translation type="vanished">暂不支持 DVD 光驱和光盘菜单。</translation>
+        <source>Play a disc image or VIDEO_TS folder through ffmpeg.</source>
+        <translation>通过 ffmpeg 播放光盘镜像或 VIDEO_TS 文件夹。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1055"/>
@@ -1435,52 +1378,20 @@
         <translation>通过 NDI 接收网络视频信号。</translation>
     </message>
     <message>
-        <source>NDI discovery and receive are not implemented in this build.</source>
-        <translation type="vanished">此版本尚未实现 NDI 发现和接收。</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1057"/>
         <source>Stream / SRT</source>
         <translation>流 / SRT</translation>
     </message>
     <message>
-        <source>Pull a live stream or SRT source into the mixer.</source>
-        <translation type="vanished">将直播流或 SRT 信号引入切换台。</translation>
-    </message>
-    <message>
-        <source>SRT input is not implemented. SRT output is available in Settings.</source>
-        <translation type="vanished">尚未实现 SRT 输入；SRT 输出可在设置中使用。</translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1057"/>
+        <source>Pull an RTSP, SRT, RTMP, UDP or HTTP stream into the mixer.</source>
+        <translation>将 RTSP、SRT、RTMP、UDP 或 HTTP 流拉入切换台。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1059"/>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1231"/>
         <source>Instant Replay</source>
         <translation>即时回放</translation>
-    </message>
-    <message>
-        <source>Replay recorded action from a multi-channel recorder.</source>
-        <translation type="vanished">从多通道录制器回放已录制的动作。</translation>
-    </message>
-    <message>
-        <source>Instant Replay needs the MultiCorder replay pipeline and is not implemented.</source>
-        <translation type="vanished">即时回放需要 MultiCorder 回放管线，目前尚未实现。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="918"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1061"/>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1234"/>
-        <source>PowerPoint</source>
-        <translation>PowerPoint</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1053"/>
-        <source>Play a disc image or VIDEO_TS folder through ffmpeg.</source>
-        <translation>通过 ffmpeg 播放光盘镜像或 VIDEO_TS 文件夹。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1057"/>
-        <source>Pull an RTSP, SRT, RTMP, UDP or HTTP stream into the mixer.</source>
-        <translation>将 RTSP、SRT、RTMP、UDP 或 HTTP 流拉入切换台。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1059"/>
@@ -1493,10 +1404,6 @@
         <translation>将演示文稿幻灯片直接作为输入。</translation>
     </message>
     <message>
-        <source>PowerPoint capture is not implemented. Capture the slideshow window instead.</source>
-        <translation type="vanished">尚未实现 PowerPoint 采集，请改用窗口采集。</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1063"/>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1238"/>
         <source>Virtual Set</source>
@@ -1506,10 +1413,6 @@
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1063"/>
         <source>Place a presenter inside a rendered studio set.</source>
         <translation>将主持人置于渲染的演播室场景中。</translation>
-    </message>
-    <message>
-        <source>Virtual set rendering is not implemented.</source>
-        <translation type="vanished">尚未实现虚拟演播室渲染。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1065"/>
@@ -1524,41 +1427,46 @@
         <translation>将网页渲染为实时输入。</translation>
     </message>
     <message>
-        <source>The embedded browser input is not available in this build.</source>
-        <translation type="vanished">此版本不提供内嵌浏览器输入。</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1067"/>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1088"/>
         <source>Video Call</source>
-        <translation>视频通话</translation>
+        <translation></translation>
     </message>
     <message>
-        <source>Bring a remote guest into the production.</source>
-        <translation type="vanished">将远程嘉宾接入节目。</translation>
-    </message>
-    <message>
-        <source>Video call inputs are not implemented. Use Window Capture for the call app.</source>
-        <translation type="vanished">尚未实现视频通话输入，请对通话程序使用窗口采集。</translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1067"/>
+        <source>Bring a browser-based call guest into the production.</source>
+        <translation>将基于浏览器的通话嘉宾接入节目制作。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1069"/>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1091"/>
         <source>Zoom</source>
-        <translation>Zoom</translation>
+        <translation>缩放</translation>
     </message>
     <message>
-        <source>Receive a Zoom meeting as a source.</source>
-        <translation type="vanished">将 Zoom 会议作为信号源。</translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1069"/>
+        <source>Join a Zoom web meeting and capture it as a source.</source>
+        <translation>加入 Zoom 网络会议并将其采集为信号源。</translation>
     </message>
     <message>
-        <source>Zoom integration is not implemented. Use Window Capture for the meeting.</source>
-        <translation type="vanished">尚未集成 Zoom，请对会议窗口使用窗口采集。</translation>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1090"/>
+        <source>Paste the guest or host meeting link (Meet, Teams, Jitsi, Whereby…)</source>
+        <translation>粘贴嘉宾或主持人的会议链接（Meet、Teams、Jitsi、Whereby…）</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1093"/>
+        <source>Paste the Zoom web-client join link (https://zoom.us/wc/join/…)</source>
+        <translation>粘贴 Zoom 网页客户端加入链接（https://zoom.us/wc/join/…）</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1095"/>
+        <source>https://example.com</source>
+        <translation>https://example.com</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1135"/>
         <source>Caption Texts</source>
-        <translation>字幕文本</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1138"/>
@@ -1569,6 +1477,21 @@
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1146"/>
         <source>Choose a .gtzip or .xaml title package.</source>
         <translation>请选择 .gtzip 或 .xaml 标题包装。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1151"/>
+        <source>Could not read this title package.</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1162"/>
+        <source>%1 editable elements: %2</source>
+        <translation>可编辑元素 %1 个：%2</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1179"/>
+        <source>Screen %1</source>
+        <translation>屏幕 %1</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1225"/>
@@ -1596,48 +1519,9 @@
         <translation>媒体 (*.mp4 *.mov *.mkv *.avi *.webm *.flv *.wmv *.m4v *.ts *.mts *.m2ts *.mpg *.mpeg *.mp3 *.wav *.aac *.m4a *.flac *.ogg);;视频 (*.mp4 *.mov *.mkv *.avi *.webm *.flv *.wmv *.m4v *.ts *.mts *.m2ts *.mpg *.mpeg);;音频 (*.mp3 *.wav *.aac *.m4a *.flac *.ogg);;所有文件 (*)</translation>
     </message>
     <message>
-        <source>Preset Texts</source>
-        <translation type="vanished">预置文本</translation>
-    </message>
-    <message>
-        <source>Text presets for Next Title Preset, one per line</source>
-        <translation type="vanished">“下一标题预置”使用的文本预置，每行一条</translation>
-    </message>
-    <message>
-        <source>Choose a vMix or SinSam .gtzip, .sinsamtitle or .xaml package.</source>
-        <translation type="vanished">选择 vMix 或芯象的 .gtzip、.sinsamtitle 或 .xaml 包装。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1151"/>
-        <source>Could not read this title package.</source>
-        <translation>无法读取该标题包装。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1162"/>
-        <source>%1 editable elements: %2</source>
-        <translation>可编辑元素 %1 个：%2</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1179"/>
-        <source>Screen %1</source>
-        <translation>屏幕 %1</translation>
-    </message>
-    <message>
-        <source>Media</source>
-        <translation type="vanished">媒体</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.webp *.gif)</source>
-        <translation type="vanished">图片 (*.png *.jpg *.jpeg *.bmp *.webp *.gif)</translation>
-    </message>
-    <message>
-        <source>Video (*.mp4 *.mov *.mkv *.avi *.webm *.flv);;Audio (*.mp3 *.wav *.aac *.m4a)</source>
-        <translation type="vanished">视频 (*.mp4 *.mov *.mkv *.avi *.webm *.flv);;音频 (*.mp3 *.wav *.aac *.m4a)</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1287"/>
         <source>Select File</source>
-        <translation>选择文件</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/add_input_dialog.cpp" line="1333"/>
@@ -1818,6 +1702,16 @@
         <translation>保存标题预设…</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/input_panel.cpp" line="624"/>
+        <source>Previous Title Preset</source>
+        <translation>上一标题预置</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/input_panel.cpp" line="625"/>
+        <source>Next Title Preset</source>
+        <translation>下一标题预置</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/input_panel.cpp" line="626"/>
         <source>Delete Title Presets</source>
         <translation>删除标题预设</translation>
@@ -1833,23 +1727,13 @@
         <translation>设置字幕文本…</translation>
     </message>
     <message>
-        <location filename="../src/mixvera/ui/input_panel.cpp" line="624"/>
-        <source>Previous Title Preset</source>
-        <translation>上一标题预置</translation>
+        <location filename="../src/mixvera/ui/input_panel.cpp" line="633"/>
+        <source>Previous Caption</source>
+        <translation>上一条字幕</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/input_panel.cpp" line="634"/>
         <source>Previous Subtitle</source>
-        <translation>上一条字幕</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/input_panel.cpp" line="625"/>
-        <source>Next Title Preset</source>
-        <translation>下一标题预置</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/input_panel.cpp" line="633"/>
-        <source>Previous Caption</source>
         <translation>上一条字幕</translation>
     </message>
     <message>
@@ -1930,7 +1814,7 @@
     <message>
         <location filename="../src/mixvera/ui/input_panel.cpp" line="731"/>
         <source>Colour</source>
-        <translation>纯色</translation>
+        <translation>颜色</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/input_panel.cpp" line="733"/>
@@ -1976,23 +1860,24 @@
 <context>
     <name>mixvera::ui::InputTile</name>
     <message>
-        <source>Set Preview</source>
-        <translation type="vanished">设为预览</translation>
+        <location filename="../src/mixvera/ui/input_panel.cpp" line="99"/>
+        <source>Remove Input</source>
+        <translation>移除输入</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/input_panel.cpp" line="100"/>
         <source>Quick Play from the start</source>
-        <translation>从头快速播放</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/input_panel.cpp" line="101"/>
-        <source>Cut to Program</source>
-        <translation>切到节目</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/input_panel.cpp" line="101"/>
         <source>Cut</source>
         <translation>硬切</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/input_panel.cpp" line="101"/>
+        <source>Cut to Program</source>
+        <translation>切到节目</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/input_panel.cpp" line="102"/>
@@ -2020,44 +1905,43 @@
         <translation>静音或取消静音此输入</translation>
     </message>
     <message>
-        <source>Add to Current Scene</source>
-        <translation type="vanished">添加到当前场景</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/input_panel.cpp" line="134"/>
         <source>Input Properties…</source>
         <translation>输入属性…</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/input_panel.cpp" line="99"/>
-        <source>Remove Input</source>
-        <translation>移除输入</translation>
     </message>
 </context>
 <context>
     <name>mixvera::ui::MainWindow</name>
     <message>
-        <source>Mixvera 0.5 — Live Production Switcher</source>
-        <translation type="vanished">Mixvera 0.5 — 现场制作切换台</translation>
-    </message>
-    <message>
-        <source>Mixvera 0.6 — Live Production Switcher</source>
-        <translation type="vanished">Mixvera 0.6 — 现场制作切换台</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="3184"/>
-        <source>LIVE · %1</source>
-        <translation>实时 · %1</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="3186"/>
-        <source>NO AUDIO INPUT</source>
-        <translation>无音频输入</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="387"/>
         <source>LIVE PRODUCTION SWITCHER</source>
         <translation>现场制作切换台</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="406"/>
+        <source>New</source>
+        <translation>新建</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="407"/>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="408"/>
+        <source>Save As</source>
+        <translation>另存为</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="409"/>
+        <source>Last</source>
+        <translation>最近</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="417"/>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="706"/>
+        <source>No previous preset is available.</source>
+        <translation>没有可用的上次预设。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="432"/>
@@ -2122,11 +2006,21 @@
         <translation>开始/停止录制到磁盘 (Ctrl+R)</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="540"/>
+        <source>External</source>
+        <translation>外部输出</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="544"/>
+        <source>Open or close a fullscreen program feed on another display (Ctrl+E)</source>
+        <translation>在另一显示器上打开或关闭全屏节目画面 (Ctrl+E)</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="548"/>
         <location filename="../src/mixvera/ui/main_window.cpp" line="2828"/>
         <location filename="../src/mixvera/ui/main_window.cpp" line="2839"/>
         <source>Stream</source>
-        <translation>推流</translation>
+        <translation>流</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="551"/>
@@ -2134,9 +2028,38 @@
         <translation>开始/停止 RTMP 推流</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="554"/>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="3489"/>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="3517"/>
+        <source>MultiCorder</source>
+        <translation>多路录制</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="556"/>
         <source>Record several inputs to separate files at once</source>
         <translation>同时将多个输入录制到各自文件</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="562"/>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="1656"/>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="2873"/>
+        <source>PlayList</source>
+        <translation>播放列表</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="564"/>
+        <source>Edit and run the input playlist</source>
+        <translation>编辑并运行输入播放列表</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="568"/>
+        <source>Overlay</source>
+        <translation>叠加层</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="570"/>
+        <source>Configure the four downstream overlay layers</source>
+        <translation>配置四个下游叠加层</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="574"/>
@@ -2180,9 +2103,19 @@
         <translation>新建工程(&amp;N)</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="674"/>
+        <source>New project</source>
+        <translation>新建工程</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="685"/>
         <source>&amp;Open Project…</source>
         <translation>打开工程(&amp;O)…</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="685"/>
+        <source>Open project</source>
+        <translation>打开工程</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="690"/>
@@ -2197,19 +2130,14 @@
         <translation>Mixvera 工程 (*.json)</translation>
     </message>
     <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="836"/>
-        <source>&lt;h3&gt;Mixvera %1&lt;/h3&gt;&lt;p&gt;Live production switcher: scene based compositing, real capture inputs, CUT / AUTO / T-Bar transitions with Fly and Cube, four downstream overlay layers, GT title packages with editable text, colour and image elements, built-in lower third / countdown / scoreboard / subtitle / ticker titles, blue and green chroma key, explicit landscape and portrait modes, a channel-strip audio mixer, PNG snapshots and ffmpeg recording.&lt;/p&gt;&lt;p&gt;Title packages can be .gtzip or loose GT composition .xaml, with preset text, score, ticker and countdown control from the input menu.&lt;/p&gt;&lt;p&gt;The workspace keeps preview on the left, program on the right and a vertical transition cluster between them. The input bar, overlay row and footer keep the show controls within one click.&lt;/p&gt;&lt;p&gt;Three themes (Charcoal, Yami, Daylight), a category based settings window and a Simplified Chinese / English interface.&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;Mixvera %1&lt;/h3&gt;&lt;p&gt;现场制作切换台：场景合成、真实采集输入、CUT / AUTO / T-Bar 转场（含飞入与立方体）、四路下游叠加层、可编辑文本 / 颜色 / 图片元素的 GT 标题包装、内置下三分之一 / 倒计时 / 比分牌 / 字幕条 / 滚动字幕标题、蓝绿幕抠像、横竖屏模式、通道条调音台、PNG 快照与 ffmpeg 录制。&lt;/p&gt;&lt;p&gt;标题包装支持 .gtzip 与散装 GT 构图 .xaml，可从输入菜单控制预置文本、比分、滚动字幕与倒计时。&lt;/p&gt;&lt;p&gt;工作区保持预览在左、节目在右、中央竖向转场列。输入条、叠加行与页脚让导播控制触手可及。&lt;/p&gt;&lt;p&gt;三套主题（Charcoal、Yami、Daylight）、分类设置窗口与简体中文 / 英文界面。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="1108"/>
-        <source>The project file could not be read.</source>
-        <translation>无法读取工程文件。</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="696"/>
         <source>&amp;Save Project</source>
         <translation>保存工程(&amp;S)</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="696"/>
+        <source>Save project</source>
+        <translation>保存工程</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="698"/>
@@ -2217,10 +2145,25 @@
         <translation>工程另存为(&amp;A)…</translation>
     </message>
     <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="1078"/>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="1090"/>
-        <source>Save Project</source>
-        <translation>保存工程</translation>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="698"/>
+        <source>Save project as</source>
+        <translation>工程另存为</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="701"/>
+        <source>Open &amp;Recent</source>
+        <translation>打开最近(&amp;R)</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="702"/>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="705"/>
+        <source>Open Last Preset</source>
+        <translation>打开上次预设</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="713"/>
+        <source>Set Preset Folder…</source>
+        <translation>设置预设文件夹…</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="716"/>
@@ -2233,6 +2176,11 @@
         <translation>退出(&amp;X)</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="718"/>
+        <source>Quit Mixvera</source>
+        <translation>退出 Mixvera</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="721"/>
         <source>&amp;View</source>
         <translation>视图(&amp;V)</translation>
@@ -2243,12 +2191,28 @@
         <translation>场景与来源</translation>
     </message>
     <message>
-        <source>Portrait Canvas</source>
-        <translation type="vanished">竖屏画布</translation>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="731"/>
+        <source>MultiView</source>
+        <translation>多画面</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="755"/>
+        <source>Landscape Mode</source>
+        <translation>横屏模式</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="761"/>
+        <source>Portrait Mode</source>
+        <translation>竖屏模式</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="767"/>
         <source>Toggle Fullscreen</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="768"/>
+        <source>Toggle fullscreen</source>
         <translation>切换全屏</translation>
     </message>
     <message>
@@ -2283,13 +2247,14 @@
         <translation>添加输入…</translation>
     </message>
     <message>
-        <source>Ctrl+I</source>
-        <translation type="vanished">Ctrl+I</translation>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="778"/>
+        <source>Add an input</source>
+        <translation>添加输入</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="780"/>
         <source>Remove Selected Input</source>
-        <translation>移除所选输入</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="787"/>
@@ -2302,187 +2267,6 @@
         <translation>开始/停止录制</translation>
     </message>
     <message>
-        <source>Ctrl+R</source>
-        <translation type="vanished">Ctrl+R</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="803"/>
-        <source>Start / Stop Streaming</source>
-        <translation>开始/停止推流</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="830"/>
-        <source>Save Program &amp;Snapshot</source>
-        <translation>保存节目快照(&amp;S)</translation>
-    </message>
-    <message>
-        <source>Ctrl+Shift+P</source>
-        <translation type="vanished">Ctrl+Shift+P</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="834"/>
-        <source>&amp;Help</source>
-        <translation>帮助(&amp;H)</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="835"/>
-        <source>&amp;About Mixvera</source>
-        <translation>关于 Mixvera(&amp;A)</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="854"/>
-        <source>About Mixvera</source>
-        <translation>关于 Mixvera</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;Mixvera 0.6&lt;/h3&gt;&lt;p&gt;Live production switcher: scene based compositing, real capture inputs, CUT / AUTO / T-Bar transitions with Fly and Cube, four downstream overlay layers, lower third / countdown / scoreboard / subtitle / ticker titles, blue and green chroma key, portrait and square canvases, a channel-strip audio mixer, PNG snapshots and ffmpeg recording.&lt;/p&gt;&lt;p&gt;The workspace follows vMix: preview on the left, program on the right and a vertical transition cluster between them. The input bar, overlay row and footer keep the show controls within one click.&lt;/p&gt;&lt;p&gt;Three themes (Charcoal, Yami, Daylight), an OBS style settings window and a Simplified Chinese / English interface.&lt;/p&gt;</source>
-        <translation type="vanished">&lt;h3&gt;Mixvera 0.6&lt;/h3&gt;&lt;p&gt;现场制作切换台：场景合成、真实采集输入、硬切 / 自动 / T-Bar 与飞入、立方体转场、四路下游叠加层、下三分之一 / 倒计时 / 比分牌 / 字幕 / 滚动字幕标题、蓝绿幕抠像、竖屏与方形画布、通道条调音台、PNG 快照与 ffmpeg 录制。&lt;/p&gt;&lt;p&gt;工作区沿用 vMix：左侧预览、右侧节目，中间竖向转场列；输入条、叠加层与页脚让常用控制一键可达。&lt;/p&gt;&lt;p&gt;三套主题（Charcoal、Yami、Daylight）、OBS 式设置窗口与简体中文 / English 界面。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;Mixvera 0.5&lt;/h3&gt;&lt;p&gt;Live production switcher: scene based compositing, real capture inputs, CUT / AUTO / T-Bar transitions with Fly and Cube, four downstream overlay layers, lower third / countdown / scoreboard titles, a channel-strip audio mixer, PNG snapshots and ffmpeg recording.&lt;/p&gt;&lt;p&gt;The workspace follows vMix: preview on the left, program on the right and a vertical transition cluster between them. The input bar, overlay row and footer keep the show controls within one click.&lt;/p&gt;&lt;p&gt;Three themes (Charcoal, Yami, Daylight), an OBS style settings window and a Simplified Chinese / English interface.&lt;/p&gt;</source>
-        <translation type="vanished">&lt;h3&gt;Mixvera 0.5&lt;/h3&gt;&lt;p&gt;面向现场制作的切换台：基于场景的合成、真实采集输入、带飞入与立方体的硬切/自动/T-Bar 转场、四个下游叠加层、下三分之一字幕/倒计时/比分牌标题、通道条调音台、PNG 快照与 ffmpeg 录制。&lt;/p&gt;&lt;p&gt;工作区沿用 vMix：左侧预览、右侧节目，中间是竖向转场区。输入条、叠加层行与页脚让播出控制触手可及。&lt;/p&gt;&lt;p&gt;三套主题（Charcoal、Yami、Daylight）、OBS 式设置窗口，以及简体中文/英文界面。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="1030"/>
-        <source>Mixvera %1 — Live Production Switcher</source>
-        <translation>Mixvera %1 — 现场制作切换台</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="755"/>
-        <source>Landscape Mode</source>
-        <translation>横屏模式</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="562"/>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="1656"/>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="2873"/>
-        <source>PlayList</source>
-        <translation>播放列表</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="564"/>
-        <source>Edit and run the input playlist</source>
-        <translation>编辑并运行输入播放列表</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="540"/>
-        <source>External</source>
-        <translation>外部输出</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="544"/>
-        <source>Open or close a fullscreen program feed on another display (Ctrl+E)</source>
-        <translation>在另一显示器上打开或关闭全屏节目画面 (Ctrl+E)</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="674"/>
-        <source>New project</source>
-        <translation>新建工程</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="685"/>
-        <source>Open project</source>
-        <translation>打开工程</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="696"/>
-        <source>Save project</source>
-        <translation>保存工程</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="698"/>
-        <source>Save project as</source>
-        <translation>工程另存为</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="701"/>
-        <source>Open &amp;Recent</source>
-        <translation>打开最近(&amp;R)</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="702"/>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="705"/>
-        <source>Open Last Preset</source>
-        <translation>打开上次预设</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="417"/>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="706"/>
-        <source>No previous preset is available.</source>
-        <translation>没有可用的上次预设。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="406"/>
-        <source>New</source>
-        <translation>新建</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="407"/>
-        <source>Open</source>
-        <translation>打开</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="408"/>
-        <source>Save As</source>
-        <translation>另存为</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="409"/>
-        <source>Last</source>
-        <translation>最近</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="554"/>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="3489"/>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="3517"/>
-        <source>MultiCorder</source>
-        <translation>多路录制</translation>
-    </message>
-    <message>
-        <source>Open the MultiView monitor wall</source>
-        <translation type="vanished">打开 MultiView 监视墙</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="568"/>
-        <source>Overlay</source>
-        <translation>叠加</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="570"/>
-        <source>Configure the four downstream overlay layers</source>
-        <translation>配置四个下游叠加层</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="713"/>
-        <source>Set Preset Folder…</source>
-        <translation>设置预设文件夹…</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="718"/>
-        <source>Quit Mixvera</source>
-        <translation>退出 Mixvera</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="731"/>
-        <source>MultiView</source>
-        <translation>多画面</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="761"/>
-        <source>Portrait Mode</source>
-        <translation>竖屏模式</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="768"/>
-        <source>Toggle fullscreen</source>
-        <translation>切换全屏</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/main_window.cpp" line="778"/>
-        <source>Add an input</source>
-        <translation>添加输入</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="789"/>
         <source>Start / stop recording</source>
         <translation>开始/停止录制</translation>
@@ -2491,6 +2275,11 @@
         <location filename="../src/mixvera/ui/main_window.cpp" line="792"/>
         <source>Recording Information…</source>
         <translation>录制信息…</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="803"/>
+        <source>Start / Stop Streaming</source>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="806"/>
@@ -2548,19 +2337,40 @@
         <translation>叠加层设置…</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="830"/>
+        <source>Save Program &amp;Snapshot</source>
+        <translation>保存节目快照(&amp;S)</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="831"/>
         <source>Save a program snapshot</source>
         <translation>保存节目快照</translation>
     </message>
     <message>
-        <source>&lt;h3&gt;Mixvera %1&lt;/h3&gt;&lt;p&gt;Live production switcher: scene based compositing, real capture inputs, CUT / AUTO / T-Bar transitions with Fly and Cube, four downstream overlay layers, vMix / SinSam GT title packages with editable text, colour and image elements, built-in lower third / countdown / scoreboard / subtitle / ticker titles, blue and green chroma key, explicit landscape and portrait modes, a channel-strip audio mixer, PNG snapshots and ffmpeg recording.&lt;/p&gt;&lt;p&gt;Title packages can be .gtzip, .sinsamtitle or loose GT composition .xaml, with preset text, score, ticker and countdown control from the input menu.&lt;/p&gt;&lt;p&gt;The workspace follows vMix: preview on the left, program on the right and a vertical transition cluster between them. The input bar, overlay row and footer keep the show controls within one click.&lt;/p&gt;&lt;p&gt;Three themes (Charcoal, Yami, Daylight), an OBS style settings window and a Simplified Chinese / English interface.&lt;/p&gt;</source>
-        <translation type="vanished">&lt;h3&gt;Mixvera %1&lt;/h3&gt;&lt;p&gt;现场制作切换台：场景化合成、真实采集输入、带飞入与立方体效果的 CUT / AUTO / T-Bar 转场、四层下游叠加、可编辑文本/颜色/图像元素的 vMix / SinSam GT 标题包装、内置下三分之一 / 倒计时 / 计分板 / 字幕 / 滚动条标题、蓝绿幕抠像、明确的横屏与竖屏模式、通道条音频调音台、PNG 快照与 ffmpeg 录制。&lt;/p&gt;&lt;p&gt;标题包装支持 .gtzip、.sinsamtitle 或独立 GT 合成 .xaml，可从输入菜单控制预设文本、比分、滚动条和倒计时。&lt;/p&gt;&lt;p&gt;工作区遵循 vMix 布局：左侧预览、右侧节目，中间为竖向转场控制区。输入栏、叠加行和底部状态栏让节目控制触手可及。&lt;/p&gt;&lt;p&gt;三套主题（炭黑、雅米、日光）、OBS 风格设置窗口以及简体中文 / 英文界面。&lt;/p&gt;</translation>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="834"/>
+        <source>&amp;Help</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="835"/>
+        <source>&amp;About Mixvera</source>
+        <translation>关于 Mixvera(&amp;A)</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="836"/>
+        <source>&lt;h3&gt;Mixvera %1&lt;/h3&gt;&lt;p&gt;Live production switcher: scene based compositing, real capture inputs, CUT / AUTO / T-Bar transitions with Fly and Cube, four downstream overlay layers, GT title packages with editable text, colour and image elements, built-in lower third / countdown / scoreboard / subtitle / ticker titles, blue and green chroma key, explicit landscape and portrait modes, a channel-strip audio mixer, PNG snapshots and ffmpeg recording.&lt;/p&gt;&lt;p&gt;Title packages can be .gtzip or loose GT composition .xaml, with preset text, score, ticker and countdown control from the input menu.&lt;/p&gt;&lt;p&gt;The workspace keeps preview on the left, program on the right and a vertical transition cluster between them. The input bar, overlay row and footer keep the show controls within one click.&lt;/p&gt;&lt;p&gt;Three themes (Charcoal, Yami, Daylight), a category based settings window and a Simplified Chinese / English interface.&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;Mixvera %1&lt;/h3&gt;&lt;p&gt;现场制作切换台：场景合成、真实采集输入、CUT / AUTO / T-Bar 转场（含飞入与立方体）、四路下游叠加层、可编辑文本 / 颜色 / 图片元素的 GT 标题包装、内置下三分之一 / 倒计时 / 比分牌 / 字幕条 / 滚动字幕标题、蓝绿幕抠像、横竖屏模式、通道条调音台、PNG 快照与 ffmpeg 录制。&lt;/p&gt;&lt;p&gt;标题包装支持 .gtzip 与散装 GT 构图 .xaml，可从输入菜单控制预置文本、比分、滚动字幕与倒计时。&lt;/p&gt;&lt;p&gt;工作区保持预览在左、节目在右、中央竖向转场列。输入条、叠加行与页脚让导播控制触手可及。&lt;/p&gt;&lt;p&gt;三套主题（Charcoal、Yami、Daylight）、分类设置窗口与简体中文 / 英文界面。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="854"/>
+        <source>About Mixvera</source>
+        <translation>关于 Mixvera</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="871"/>
         <location filename="../src/mixvera/ui/main_window.cpp" line="920"/>
         <source>Quick Play: %1</source>
-        <translation>快速播放：%1</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="987"/>
@@ -2593,6 +2403,11 @@
         <translation>退出全屏</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="1030"/>
+        <source>Mixvera %1 — Live Production Switcher</source>
+        <translation></translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="1052"/>
         <source>Unsaved Preset</source>
         <translation>未保存的预设</translation>
@@ -2608,6 +2423,12 @@
         <translation>未命名</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="1078"/>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="1090"/>
+        <source>Save Project</source>
+        <translation>保存工程</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="1091"/>
         <source>The project could not be written to %1.</source>
         <translation>无法将工程写入 %1。</translation>
@@ -2616,6 +2437,11 @@
         <location filename="../src/mixvera/ui/main_window.cpp" line="1099"/>
         <source>Preset saved: %1</source>
         <translation>预设已保存：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="1108"/>
+        <source>The project file could not be read.</source>
+        <translation>无法读取工程文件。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="1118"/>
@@ -2968,13 +2794,9 @@ Click to choose an input</source>
         <translation>请先在设置中配置推流地址，再开始推流。</translation>
     </message>
     <message>
-        <source>Configure an RTMP URL in Settings before streaming.</source>
-        <translation type="vanished">请先在设置中填写 RTMP 地址再推流。</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="2874"/>
         <source>Add at least one input to the playlist first.</source>
-        <translation>请先向播放列表添加至少一个输入。</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="2957"/>
@@ -3015,6 +2837,16 @@ Click to choose an input</source>
         <location filename="../src/mixvera/ui/main_window.cpp" line="3136"/>
         <source>The interface language will change the next time Mixvera starts.</source>
         <translation>界面语言将在下次启动 Mixvera 时生效。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="3184"/>
+        <source>LIVE · %1</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/main_window.cpp" line="3186"/>
+        <source>NO AUDIO INPUT</source>
+        <translation>无音频输入</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/main_window.cpp" line="3197"/>
@@ -3105,6 +2937,11 @@ Click to choose an input</source>
         <translation>独奏：仅监听此通道</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/mixer_panel.cpp" line="338"/>
+        <source>No inputs with audio yet. Camera and media inputs appear here automatically.</source>
+        <translation>暂无带音频的输入。摄像头和媒体输入会自动出现在这里。</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/mixer_panel.cpp" line="358"/>
         <source>SOLO %1</source>
         <translation>独奏 %1</translation>
@@ -3123,11 +2960,6 @@ Click to choose an input</source>
         <location filename="../src/mixvera/ui/mixer_panel.cpp" line="412"/>
         <source>No capture device: the master meter stays at -∞</source>
         <translation>无采集设备：主输出电平表停留在 -∞</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/mixer_panel.cpp" line="338"/>
-        <source>No inputs with audio yet. Camera and media inputs appear here automatically.</source>
-        <translation>暂无带音频的输入。摄像头和媒体输入会自动出现在这里。</translation>
     </message>
 </context>
 <context>
@@ -3562,7 +3394,7 @@ Click to choose an input</source>
     <message>
         <location filename="../src/mixvera/ui/recording_info_dialog.cpp" line="66"/>
         <source>Size</source>
-        <translation>大小</translation>
+        <translation>字号</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/recording_info_dialog.cpp" line="67"/>
@@ -3597,7 +3429,7 @@ Click to choose an input</source>
     <message>
         <location filename="../src/mixvera/ui/recording_info_dialog.cpp" line="91"/>
         <source>Recording</source>
-        <translation>录制中</translation>
+        <translation>录制</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/recording_info_dialog.cpp" line="91"/>
@@ -3709,501 +3541,9 @@ Click to choose an input</source>
         <translation>Mixvera 设置</translation>
     </message>
     <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="512"/>
-        <source>Frame rate</source>
-        <translation>帧率</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="443"/>
-        <source>Interface language</source>
-        <translation>界面语言</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="234"/>
         <source>Settings</source>
         <translation>设置</translation>
-    </message>
-    <message>
-        <source>Workspace, video, audio and outputs</source>
-        <translation type="vanished">工作区、视频、音频与输出</translation>
-    </message>
-    <message>
-        <source>General</source>
-        <translation type="vanished">常规</translation>
-    </message>
-    <message>
-        <source>Video</source>
-        <translation type="vanished">视频</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="265"/>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="641"/>
-        <source>Audio</source>
-        <translation>音频</translation>
-    </message>
-    <message>
-        <source>Output</source>
-        <translation type="vanished">输出</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="269"/>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1308"/>
-        <source>Shortcuts</source>
-        <translation>快捷键</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="273"/>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1548"/>
-        <source>About</source>
-        <translation>关于</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="291"/>
-        <source>Mixvera %1</source>
-        <translation>Mixvera %1</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="322"/>
-        <source>OK</source>
-        <translation>确定</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="326"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="381"/>
-        <source>THEME</source>
-        <translation>主题</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="395"/>
-        <source>The theme applies to the running window. Cancel restores the previous theme.</source>
-        <translation>主题立即应用到当前窗口；取消会恢复原来的主题。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="437"/>
-        <source>LANGUAGE</source>
-        <translation>语言</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="440"/>
-        <source>Follow system</source>
-        <translation>跟随系统</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="445"/>
-        <source>Language changes take effect the next time Mixvera starts.</source>
-        <translation>界面语言将在下次启动 Mixvera 时生效。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="451"/>
-        <source>STARTUP</source>
-        <translation>启动</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="452"/>
-        <source>Restore the last project on start</source>
-        <translation>启动时恢复上次的工程</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="455"/>
-        <source>Turn this off to start with the bundled welcome project every time.</source>
-        <translation>关闭后每次启动都会载入内置欢迎工程。</translation>
-    </message>
-    <message>
-        <source>Appearance, language and startup behaviour.</source>
-        <translation type="vanished">外观、语言与启动行为。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="471"/>
-        <source>CANVAS</source>
-        <translation>画布</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="476"/>
-        <source>Landscape</source>
-        <translation>横屏</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="477"/>
-        <source>Portrait</source>
-        <translation>竖屏</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="478"/>
-        <source>Display mode</source>
-        <translation>显示模式</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="488"/>
-        <source>Preset</source>
-        <translation>预设</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="505"/>
-        <source>Resolution</source>
-        <translation>分辨率</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="697"/>
-        <source>Recordings are H.264 at the canvas resolution and frame rate. Turn on advanced settings to change the bitrate or use a fault tolerant MP4.</source>
-        <translation>录制使用画布分辨率和帧率的 H.264。开启高级设置可更改码率或使用容错 MP4。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="712"/>
-        <source>Where recordings land and how the H.264 file is written.</source>
-        <translation>设置录制文件的保存位置和 H.264 写入方式。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="751"/>
-        <source>Fullscreen program feed for a second display or projector.</source>
-        <translation>将节目画面全屏输出到第二显示器或投影仪。</translation>
-    </message>
-    <message>
-        <source>Not available in this build</source>
-        <translation type="vanished">此版本不可用</translation>
-    </message>
-    <message>
-        <source>Reserved for a future vMix-compatible control surface.</source>
-        <translation type="vanished">预留给未来的 vMix 兼容控制面板。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1241"/>
-        <source>Find a shortcut</source>
-        <translation>查找快捷键</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1093"/>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1249"/>
-        <source>Action</source>
-        <translation>操作</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1127"/>
-        <source>Event driven actions that fire switcher commands automatically.</source>
-        <translation>按事件自动触发切换台命令的动作。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1249"/>
-        <source>Shortcut</source>
-        <translation>快捷键</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1261"/>
-        <source>Reset to Defaults</source>
-        <translation>恢复默认</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1267"/>
-        <source>Changes apply when you press OK. Each key combination can only be assigned to one action.</source>
-        <translation>按“确定”后生效。每个按键组合只能分配给一个操作。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1308"/>
-        <source>Edit the keyboard bindings used by the workspace.</source>
-        <translation>编辑工作区使用的键盘快捷键。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1485"/>
-        <source>Shortcut Conflict</source>
-        <translation>快捷键冲突</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1486"/>
-        <source>%1 and %2 are both assigned to %3.</source>
-        <translation>%1 和 %2 都分配给了 %3。</translation>
-    </message>
-    <message>
-        <source>The canvas size drives the compositor and the recording resolution. Changes apply when you press OK.</source>
-        <translation type="vanished">画布尺寸决定合成与录制分辨率；按「确定」后生效。</translation>
-    </message>
-    <message>
-        <source>Canvas resolution and frame rate for the whole show.</source>
-        <translation type="vanished">整场演出的画布分辨率与帧率。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="593"/>
-        <source>INPUT DEVICE</source>
-        <translation>输入设备</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="596"/>
-        <source>No audio input device</source>
-        <translation>无音频输入设备</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="600"/>
-        <source>Default input</source>
-        <translation>默认输入</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="602"/>
-        <source>%1 Hz · %2 ch</source>
-        <translation>%1 Hz · %2 声道</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="607"/>
-        <source>Preferred format</source>
-        <translation>首选格式</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="608"/>
-        <source>%1 input(s) available</source>
-        <translation>可用输入 %1 个</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="611"/>
-        <source>Devices</source>
-        <translation>设备</translation>
-    </message>
-    <message>
-        <source>The master meter reads this device. Pick a different system default input in Windows to change it.</source>
-        <translation type="vanished">主输出电平表读取此设备。可在 Windows 中更改系统默认输入。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="619"/>
-        <source>CHANNEL BEHAVIOUR</source>
-        <translation>通道行为</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="621"/>
-        <source>Gain</source>
-        <translation>增益</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="621"/>
-        <source>-60 to +12 dB per input, double-click a fader to reset.</source>
-        <translation>每个输入 -60 至 +12 dB；双击推子恢复。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="623"/>
-        <source>Mute</source>
-        <translation>静音</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="623"/>
-        <source>Silences the channel and is saved with the project.</source>
-        <translation>静音该通道并随工程保存。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="625"/>
-        <source>Solo</source>
-        <translation>独奏</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="625"/>
-        <source>Monitoring state: dims every channel that is not soloed. Not saved with the project.</source>
-        <translation>监听状态：未独奏的通道会变暗。不随工程保存。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="632"/>
-        <source>CURRENT LIMITATION</source>
-        <translation>当前限制</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="641"/>
-        <source>Monitoring, per-channel gain and the audio roadmap.</source>
-        <translation>监听、逐通道增益与音频路线图。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="653"/>
-        <source>RECORDING</source>
-        <translation>录制</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="657"/>
-        <source>recordings</source>
-        <translation>录制</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="658"/>
-        <source>Browse…</source>
-        <translation>浏览…</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="661"/>
-        <source>Folder</source>
-        <translation>文件夹</translation>
-    </message>
-    <message>
-        <source>Recordings are H.264 MP4 at the canvas resolution and frame rate.</source>
-        <translation type="vanished">录制文件为 H.264 MP4，使用画布分辨率与帧率。</translation>
-    </message>
-    <message>
-        <source>STREAMING</source>
-        <translation type="vanished">推流</translation>
-    </message>
-    <message>
-        <source>RTMP URL</source>
-        <translation type="vanished">RTMP 地址</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="573"/>
-        <source>Merged into the URL when set</source>
-        <translation>设置后会合并到地址中</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="574"/>
-        <source>Stream key</source>
-        <translation>推流密钥</translation>
-    </message>
-    <message>
-        <source>Where recordings land and where the live stream goes.</source>
-        <translation type="vanished">录制文件的位置与直播推流目标。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1235"/>
-        <source>KEYBOARD</source>
-        <translation>键盘</translation>
-    </message>
-    <message>
-        <source>Cut preview to program</source>
-        <translation type="vanished">将预览硬切到节目</translation>
-    </message>
-    <message>
-        <source>Run the selected transition</source>
-        <translation type="vanished">执行所选转场</translation>
-    </message>
-    <message>
-        <source>Toggle fullscreen</source>
-        <translation type="vanished">切换全屏</translation>
-    </message>
-    <message>
-        <source>Leave fullscreen</source>
-        <translation type="vanished">退出全屏</translation>
-    </message>
-    <message>
-        <source>Start / stop recording</source>
-        <translation type="vanished">开始 / 停止录制</translation>
-    </message>
-    <message>
-        <source>Add an input</source>
-        <translation type="vanished">添加输入</translation>
-    </message>
-    <message>
-        <source>Save the project</source>
-        <translation type="vanished">保存工程</translation>
-    </message>
-    <message>
-        <source>Open a project</source>
-        <translation type="vanished">打开工程</translation>
-    </message>
-    <message>
-        <source>Quit Mixvera</source>
-        <translation type="vanished">退出 Mixvera</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1273"/>
-        <source>MOUSE</source>
-        <translation>鼠标</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1275"/>
-        <source>T-Bar</source>
-        <translation>T-BAR</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1275"/>
-        <source>Drag past halfway to finish a transition, release before halfway to return to preview.</source>
-        <translation>拖过中点完成转场，未到中点松手则回到预览。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1278"/>
-        <source>Fader</source>
-        <translation>推子</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1278"/>
-        <source>Double-click a channel fader to reset it to 0 dB.</source>
-        <translation>双击通道推子恢复 0 dB。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1280"/>
-        <source>Input tile</source>
-        <translation>输入缩略图</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1280"/>
-        <source>Double-click opens input properties; right-click shows preview, cut, scene and remove.</source>
-        <translation>双击打开输入属性；右键提供预览、硬切、加入场景与移除。</translation>
-    </message>
-    <message>
-        <source>Bindings that are active in this build. They are not user-editable yet.</source>
-        <translation type="vanished">当前版本生效的按键。暂不支持自定义。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1503"/>
-        <source>MIXVERA</source>
-        <translation>MIXVERA</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1504"/>
-        <source>Live production switcher</source>
-        <translation>现场制作切换台</translation>
-    </message>
-    <message>
-        <source>Scene compositing, capture inputs, CUT / AUTO / T-Bar transitions, a vMix style workspace and ffmpeg recording, built with Qt 6 Widgets.</source>
-        <translation type="vanished">场景合成、采集输入、硬切 / 自动 / T-BAR 转场、vMix 式工作区与 ffmpeg 录制，使用 Qt 6 Widgets 构建。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1527"/>
-        <source>Version</source>
-        <translation>版本</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1528"/>
-        <source>Qt</source>
-        <translation>Qt</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1529"/>
-        <source>Compiler</source>
-        <translation>编译器</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1530"/>
-        <source>Platform</source>
-        <translation>平台</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1531"/>
-        <source>Project file</source>
-        <translation>工程文件</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1534"/>
-        <source>Licence</source>
-        <translation>许可</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1534"/>
-        <source>Third-party notices ship with the source tree</source>
-        <translation>第三方声明随源码提供</translation>
-    </message>
-    <message>
-        <source>DESIGN REFERENCES</source>
-        <translation type="vanished">设计参考</translation>
-    </message>
-    <message>
-        <source>The workspace borrows publicly observable layout and colour roles from OBS Studio and vMix: preview on the left, program on the right, a vertical transition cluster, an input bar, a dockable mixer and category based settings. No OBS or vMix code, icons or resources are included.</source>
-        <translation type="vanished">工作区借鉴了 OBS Studio 与 vMix 公开可观察的布局与配色角色：左侧预览、右侧节目、竖向转场区、输入条、可停靠调音台与分类设置。未包含任何 OBS 或 vMix 的代码、图标或资源。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1548"/>
-        <source>Build information and design provenance.</source>
-        <translation>构建信息与设计来源。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1585"/>
-        <source>%1:%2</source>
-        <translation>%1:%2</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="691"/>
-        <source>ffmpeg not found — recording and streaming are disabled</source>
-        <translation>未找到 ffmpeg——录制和推流不可用</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="236"/>
@@ -4214,7 +3554,7 @@ Click to choose an input</source>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="258"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="460"/>
         <source>Display</source>
-        <translation>显示</translation>
+        <translation>显示器</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="259"/>
@@ -4229,28 +3569,16 @@ Click to choose an input</source>
         <translation>选项</translation>
     </message>
     <message>
-        <source>Global input defaults such as deinterlacing, alpha handling and auto-adding inputs to the preview bus are not exposed in this build.</source>
-        <translation type="vanished">此版本未提供全局输入默认值，例如去隔行、Alpha 处理和自动将输入添加到预览总线。</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="261"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="822"/>
         <source>Performance</source>
-        <translation>性能</translation>
-    </message>
-    <message>
-        <source>Render time, GPU memory and frame-drop statistics are reported by the status bar and the MultiView wall; this build does not expose tunable performance profiles.</source>
-        <translation type="vanished">状态栏和 MultiView 墙会显示渲染时间、GPU 内存和丢帧统计；此版本不提供可调性能配置。</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="262"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="874"/>
         <source>Decoders</source>
-        <translation>解码器</translation>
-    </message>
-    <message>
-        <source>Playback uses Qt Multimedia&apos;s platform decoders. Selecting a specific hardware decoder is not available in this build.</source>
-        <translation type="vanished">播放使用 Qt Multimedia 的平台解码器；此版本无法选择特定硬件解码器。</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="263"/>
@@ -4265,69 +3593,68 @@ Click to choose an input</source>
         <translation>外部输出</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="265"/>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="641"/>
+        <source>Audio</source>
+        <translation>音频</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="266"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="913"/>
         <source>Audio Output</source>
         <translation>音频输出</translation>
     </message>
     <message>
-        <source>The master meter and recordings follow the system default output. Choosing a dedicated ASIO or WASAPI output device is not implemented yet.</source>
-        <translation type="vanished">主电平表和录制跟随系统默认输出；尚不支持选择专用 ASIO 或 WASAPI 输出设备。</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="267"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="967"/>
         <source>Web Controller</source>
-        <translation>网络控制器</translation>
-    </message>
-    <message>
-        <source>The vMix-style browser remote is not implemented. Shortcuts and the MultiView window cover local control for now.</source>
-        <translation type="vanished">尚未实现 vMix 风格的浏览器遥控；目前可使用快捷键和 MultiView 窗口进行本地控制。</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="268"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1028"/>
         <source>Tally Lights</source>
-        <translation>Tally 灯</translation>
+        <translation></translation>
     </message>
     <message>
-        <source>Hardware tally output over serial or network is not implemented yet.</source>
-        <translation type="vanished">尚不支持通过串口或网络输出硬件 Tally 信号。</translation>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="269"/>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1308"/>
+        <source>Shortcuts</source>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="270"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1126"/>
         <source>Activators</source>
-        <translation>触发器</translation>
-    </message>
-    <message>
-        <source>Event-driven activator rules are not implemented. Use the Shortcuts page and the PlayList for automated switching.</source>
-        <translation type="vanished">尚未实现事件驱动的触发器规则；可使用快捷键页面和 PlayList 进行自动切换。</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="271"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1167"/>
         <source>Scripting</source>
-        <translation>脚本</translation>
-    </message>
-    <message>
-        <source>An embedded scripting host is not included in this build.</source>
-        <translation type="vanished">此版本不包含内嵌脚本宿主。</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="272"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1223"/>
         <source>Alerts</source>
-        <translation>警报</translation>
+        <translation></translation>
     </message>
     <message>
-        <source>Social and emergency alert overlays are not implemented. Titles and captions can be driven manually or through the PlayList.</source>
-        <translation type="vanished">尚未实现社交和紧急警报叠加；标题和字幕可手动或通过 PlayList 控制。</translation>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="273"/>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1548"/>
+        <source>About</source>
+        <translation>关于</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="291"/>
+        <source>Mixvera %1</source>
+        <translation>Mixvera %1</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="297"/>
         <source>Import…</source>
-        <translation>导入…</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="299"/>
@@ -4358,6 +3685,26 @@ Click to choose an input</source>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="315"/>
         <source>Show advanced settings</source>
         <translation>显示高级设置</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="322"/>
+        <source>OK</source>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="326"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="381"/>
+        <source>THEME</source>
+        <translation>主题</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="395"/>
+        <source>The theme applies to the running window. Cancel restores the previous theme.</source>
+        <translation>主题立即应用到当前窗口；取消会恢复原来的主题。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="401"/>
@@ -4395,9 +3742,79 @@ Click to choose an input</source>
         <translation>总线颜色跟随当前主题；此版本输入卡片尺寸由工作区布局固定。</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="437"/>
+        <source>LANGUAGE</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="440"/>
+        <source>Follow system</source>
+        <translation>跟随系统</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="443"/>
+        <source>Interface language</source>
+        <translation>界面语言</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="445"/>
+        <source>Language changes take effect the next time Mixvera starts.</source>
+        <translation>界面语言将在下次启动 Mixvera 时生效。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="451"/>
+        <source>STARTUP</source>
+        <translation>启动</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="452"/>
+        <source>Restore the last project on start</source>
+        <translation>启动时恢复上次的工程</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="455"/>
+        <source>Turn this off to start with the bundled welcome project every time.</source>
+        <translation>关闭后每次启动都会载入内置欢迎工程。</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="461"/>
         <source>Theme, bus colours, language and startup behaviour.</source>
         <translation>主题、总线颜色、语言和启动行为。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="471"/>
+        <source>CANVAS</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="476"/>
+        <source>Landscape</source>
+        <translation>横屏</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="477"/>
+        <source>Portrait</source>
+        <translation>竖屏</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="478"/>
+        <source>Display mode</source>
+        <translation>显示模式</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="488"/>
+        <source>Preset</source>
+        <translation>预设</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="505"/>
+        <source>Resolution</source>
+        <translation>分辨率</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="512"/>
+        <source>Frame rate</source>
+        <translation>帧率</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="515"/>
@@ -4420,9 +3837,59 @@ Click to choose an input</source>
         <translation>RTMP / SRT 地址</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="573"/>
+        <source>Merged into the URL when set</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="574"/>
+        <source>Stream key</source>
+        <translation>推流密钥</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="576"/>
+        <source>The URL and key are stored in the project file. Use a dedicated key when the project is shared.</source>
+        <translation>URL 与串流密钥保存在工程文件中；共享工程时请使用专用密钥。</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="582"/>
         <source>Canvas, frame rate and the live stream destination.</source>
         <translation>画布、帧率和直播推流目标。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="593"/>
+        <source>INPUT DEVICE</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="596"/>
+        <source>No audio input device</source>
+        <translation>无音频输入设备</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="600"/>
+        <source>Default input</source>
+        <translation>默认输入</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="602"/>
+        <source>%1 Hz · %2 ch</source>
+        <translation>%1 Hz · %2 声道</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="607"/>
+        <source>Preferred format</source>
+        <translation>首选格式</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="608"/>
+        <source>%1 input(s) available</source>
+        <translation>可用输入 %1 个</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="611"/>
+        <source>Devices</source>
+        <translation>设备</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="613"/>
@@ -4430,9 +3897,74 @@ Click to choose an input</source>
         <translation>主电平表读取「音频输出」页选择的输入；选择「系统默认」时跟随 Windows 默认录音设备。</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="619"/>
+        <source>CHANNEL BEHAVIOUR</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="621"/>
+        <source>Gain</source>
+        <translation>增益</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="621"/>
+        <source>-60 to +12 dB per input, double-click a fader to reset.</source>
+        <translation>每个输入 -60 至 +12 dB；双击推子恢复。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="623"/>
+        <source>Mute</source>
+        <translation>静音</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="623"/>
+        <source>Silences the channel and is saved with the project.</source>
+        <translation>静音该通道并随工程保存。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="625"/>
+        <source>Solo</source>
+        <translation>独奏</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="625"/>
+        <source>Monitoring state: dims every channel that is not soloed. Not saved with the project.</source>
+        <translation>监听状态：未独奏的通道会变暗。不随工程保存。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="632"/>
+        <source>CURRENT LIMITATION</source>
+        <translation>当前限制</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="633"/>
         <source>Mixvera meters audio but does not mix it into the program output yet: recordings and streams are silent video. Channel gain, mute and solo already run through AudioService, so the mixer becomes audible when the engine work lands.</source>
         <translation>Mixvera 目前只做电平监测，尚未把音频混入节目输出：录制与推流是无声视频。通道增益、静音与独奏已通过 AudioService 生效，引擎接入后调音台即可出声。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="641"/>
+        <source>Monitoring, per-channel gain and the audio roadmap.</source>
+        <translation>监听、逐通道增益与音频路线图。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="653"/>
+        <source>RECORDING</source>
+        <translation>录制</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="657"/>
+        <source>recordings</source>
+        <translation>录制</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="658"/>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="661"/>
+        <source>Folder</source>
+        <translation>文件夹</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="664"/>
@@ -4460,10 +3992,70 @@ Click to choose an input</source>
         <translation>容错 MP4（异常停止后仍可播放）</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="691"/>
+        <source>ffmpeg not found — recording and streaming are disabled</source>
+        <translation>未找到 ffmpeg——录制和推流不可用</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="692"/>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="848"/>
         <source>ffmpeg: %1</source>
         <translation>ffmpeg：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="697"/>
+        <source>Recordings are H.264 at the canvas resolution and frame rate. Turn on advanced settings to change the bitrate or use a fault tolerant MP4.</source>
+        <translation>录制使用画布分辨率和帧率的 H.264。开启高级设置可更改码率或使用容错 MP4。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="705"/>
+        <source>Recording Folder</source>
+        <translation>录制文件夹</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="712"/>
+        <source>Where recordings land and how the H.264 file is written.</source>
+        <translation>设置录制文件的保存位置和 H.264 写入方式。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="723"/>
+        <source>EXTERNAL OUTPUT</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="726"/>
+        <source>Auto (second display)</source>
+        <translation>自动（第二显示器）</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="729"/>
+        <source>Display %1 · %2×%3</source>
+        <translation>显示器 %1 · %2×%3</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="735"/>
+        <source>Screen</source>
+        <translation>屏幕</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="736"/>
+        <source>Always on top</source>
+        <translation>总在最前</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="739"/>
+        <source>Hide the cursor</source>
+        <translation>隐藏光标</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="744"/>
+        <source>The External button opens a borderless fullscreen program feed on the chosen display. Use Output → External Output, or press Ctrl+E.</source>
+        <translation>“外部”按钮在所选显示器上打开无边框全屏节目画面。使用“输出 → 外部输出”，或按 Ctrl+E。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="751"/>
+        <source>Fullscreen program feed for a second display or projector.</source>
+        <translation>将节目画面全屏输出到第二显示器或投影仪。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="762"/>
@@ -4718,13 +4310,9 @@ Click to choose an input</source>
         <translation>Token</translation>
     </message>
     <message>
-        <source>this computer&apos;s LAN address</source>
-        <translation type="vanished">本机的 LAN 地址</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="951"/>
         <source>Remote: http://%1:%2/?token=…</source>
-        <translation>远程：http://%1:%2/?token=…</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="957"/>
@@ -4834,6 +4422,12 @@ Click to choose an input</source>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1093"/>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1249"/>
+        <source>Action</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1093"/>
         <source>Target input</source>
         <translation>目标输入</translation>
     </message>
@@ -4858,13 +4452,14 @@ Click to choose an input</source>
         <translation>规则在事件触发后运行。硬切 / 自动 / 叠加操作按名称定位输入；快照写入录制文件夹。</translation>
     </message>
     <message>
-        <source>Event driven actions that behave like the vMix activator list.</source>
-        <translation type="vanished">行为类似 vMix 触发器列表的事件驱动操作。</translation>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1127"/>
+        <source>Event driven actions that fire switcher commands automatically.</source>
+        <translation>按事件自动触发切换台命令的动作。</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1138"/>
         <source>JAVASCRIPT</source>
-        <translation>JAVASCRIPT</translation>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1148"/>
@@ -4942,14 +4537,134 @@ Click to choose an input</source>
         <translation>以节目叠加层形式绘制的紧急和社交消息。</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1235"/>
+        <source>KEYBOARD</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1241"/>
+        <source>Find a shortcut</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1249"/>
+        <source>Shortcut</source>
+        <translation>快捷键</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1261"/>
+        <source>Reset to Defaults</source>
+        <translation>恢复默认</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1267"/>
+        <source>Changes apply when you press OK. Each key combination can only be assigned to one action.</source>
+        <translation>按“确定”后生效。每个按键组合只能分配给一个操作。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1273"/>
+        <source>MOUSE</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1275"/>
+        <source>T-Bar</source>
+        <translation>T-BAR</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1275"/>
+        <source>Drag past halfway to finish a transition, release before halfway to return to preview.</source>
+        <translation>拖过中点完成转场，未到中点松手则回到预览。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1278"/>
+        <source>Fader</source>
+        <translation>推子</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1278"/>
+        <source>Double-click a channel fader to reset it to 0 dB.</source>
+        <translation>双击通道推子恢复 0 dB。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1280"/>
+        <source>Input tile</source>
+        <translation>输入缩略图</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1280"/>
+        <source>Double-click opens input properties; right-click shows preview, cut, scene and remove.</source>
+        <translation>双击打开输入属性；右键提供预览、硬切、加入场景与移除。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1308"/>
+        <source>Edit the keyboard bindings used by the workspace.</source>
+        <translation>编辑工作区使用的键盘快捷键。</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1366"/>
         <source>Unavailable: %1</source>
         <translation>不可用：%1</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1485"/>
+        <source>Shortcut Conflict</source>
+        <translation>快捷键冲突</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1486"/>
+        <source>%1 and %2 are both assigned to %3.</source>
+        <translation>%1 和 %2 都分配给了 %3。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1503"/>
+        <source>MIXVERA</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1504"/>
+        <source>Live production switcher</source>
+        <translation>现场制作切换台</translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1507"/>
         <source>Scene compositing, capture inputs, CUT / AUTO / T-Bar transitions, a broadcast style workspace and ffmpeg recording, built with Qt 6 Widgets.</source>
         <translation>场景合成、采集输入、CUT / AUTO / T-Bar 转场、导播式工作区与 ffmpeg 录制，基于 Qt 6 Widgets 构建。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1527"/>
+        <source>Version</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1528"/>
+        <source>Qt</source>
+        <translation>Qt</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1529"/>
+        <source>Compiler</source>
+        <translation>编译器</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1530"/>
+        <source>Platform</source>
+        <translation>平台</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1531"/>
+        <source>Project file</source>
+        <translation>工程文件</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1534"/>
+        <source>Licence</source>
+        <translation>许可</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1534"/>
+        <source>Third-party notices ship with the source tree</source>
+        <translation>第三方声明随源码提供</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1539"/>
@@ -4960,6 +4675,16 @@ Click to choose an input</source>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1540"/>
         <source>The workspace keeps the conventions of professional production switchers: preview on the left, program on the right, a vertical transition cluster, an input bar, a dockable mixer and category based settings. All code, icons and resources are original.</source>
         <translation>工作区沿用专业导播切换台的惯例：预览在左、节目在右、竖向转场列、输入条、可停靠调音台与分类设置。全部代码、图标与资源均为原创。</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1548"/>
+        <source>Build information and design provenance.</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1585"/>
+        <source>%1:%2</source>
+        <translation>%1:%2</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1587"/>
@@ -5014,55 +4739,6 @@ Click to choose an input</source>
         <location filename="../src/mixvera/ui/settings_dialog.cpp" line="1804"/>
         <source>Defaults restored</source>
         <translation>已恢复默认值</translation>
-    </message>
-    <message>
-        <source>Recordings are H.264 at the canvas resolution and frame rate. Fault tolerant MP4 writes a fragmented file so an unclean stop still leaves a playable recording.</source>
-        <translation type="vanished">录制为画布分辨率和帧率的 H.264。容错 MP4 写入分片文件，异常停止后仍留下可播放的录制。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="723"/>
-        <source>EXTERNAL OUTPUT</source>
-        <translation>外部输出</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="726"/>
-        <source>Auto (second display)</source>
-        <translation>自动（第二显示器）</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="729"/>
-        <source>Display %1 · %2×%3</source>
-        <translation>显示器 %1 · %2×%3</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="735"/>
-        <source>Screen</source>
-        <translation>屏幕</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="736"/>
-        <source>Always on top</source>
-        <translation>总在最前</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="739"/>
-        <source>Hide the cursor</source>
-        <translation>隐藏光标</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="744"/>
-        <source>The External button opens a borderless fullscreen program feed on the chosen display. Use Output → External Output, or press Ctrl+E.</source>
-        <translation>“外部”按钮在所选显示器上打开无边框全屏节目画面。使用“输出 → 外部输出”，或按 Ctrl+E。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="576"/>
-        <source>The URL and key are stored in the project file. Use a dedicated key when the project is shared.</source>
-        <translation>URL 与串流密钥保存在工程文件中；共享工程时请使用专用密钥。</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/settings_dialog.cpp" line="705"/>
-        <source>Recording Folder</source>
-        <translation>录制文件夹</translation>
     </message>
 </context>
 <context>
@@ -5243,67 +4919,6 @@ Click to choose an input</source>
 <context>
     <name>mixvera::ui::TransitionBar</name>
     <message>
-        <source>TRANSITION</source>
-        <translation type="vanished">转场</translation>
-    </message>
-    <message>
-        <source>CUT</source>
-        <translation type="vanished">硬切</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="50"/>
-        <source>Cut to preview (Space)</source>
-        <translation>切到预览（空格）</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="210"/>
-        <source>AUTO</source>
-        <translation>自动</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="57"/>
-        <source>Run the selected transition (Enter)</source>
-        <translation>执行所选转场（回车）</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="64"/>
-        <source>Fade</source>
-        <translation>淡入淡出</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="65"/>
-        <source>Wipe</source>
-        <translation>划像</translation>
-    </message>
-    <message>
-        <source>Slide</source>
-        <translation type="vanished">滑动</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="76"/>
-        <source>Zoom</source>
-        <translation>缩放</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="77"/>
-        <source>Fly</source>
-        <translation>飞入</translation>
-    </message>
-    <message>
-        <source>Cube</source>
-        <translation type="vanished">立方体</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="138"/>
-        <source>Transition duration</source>
-        <translation>转场时长</translation>
-    </message>
-    <message>
-        <location filename="../src/mixvera/ui/transition_bar.cpp" line="84"/>
-        <source>FTB</source>
-        <translation>FTB</translation>
-    </message>
-    <message>
         <location filename="../src/mixvera/ui/transition_bar.cpp" line="41"/>
         <source>Quick Play</source>
         <translation>快速播放</translation>
@@ -5319,9 +4934,29 @@ Click to choose an input</source>
         <translation>硬切</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="50"/>
+        <source>Cut to preview (Space)</source>
+        <translation></translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/transition_bar.cpp" line="55"/>
         <source>Auto</source>
         <translation>自动</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="57"/>
+        <source>Run the selected transition (Enter)</source>
+        <translation>执行所选转场（回车）</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="64"/>
+        <source>Fade</source>
+        <translation>淡入淡出</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="65"/>
+        <source>Wipe</source>
+        <translation>擦除</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/transition_bar.cpp" line="66"/>
@@ -5332,6 +4967,21 @@ Click to choose an input</source>
         <location filename="../src/mixvera/ui/transition_bar.cpp" line="67"/>
         <source>CubeZoom</source>
         <translation>立方缩放</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="76"/>
+        <source>Zoom</source>
+        <translation>缩放</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="77"/>
+        <source>Fly</source>
+        <translation>飞入</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="84"/>
+        <source>FTB</source>
+        <translation>FTB</translation>
     </message>
     <message>
         <location filename="../src/mixvera/ui/transition_bar.cpp" line="87"/>
@@ -5354,9 +5004,19 @@ Click to choose an input</source>
         <translation>拖过 50% 完成转场</translation>
     </message>
     <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="138"/>
+        <source>Transition duration</source>
+        <translation></translation>
+    </message>
+    <message>
         <location filename="../src/mixvera/ui/transition_bar.cpp" line="210"/>
         <source>RUNNING</source>
         <translation>运行中</translation>
+    </message>
+    <message>
+        <location filename="../src/mixvera/ui/transition_bar.cpp" line="210"/>
+        <source>AUTO</source>
+        <translation>自动</translation>
     </message>
 </context>
 </TS>
