@@ -18,7 +18,9 @@ public:
     explicit AudioMeter(QObject* parent = nullptr);
     ~AudioMeter() override;
 
-    bool start();
+    /// Starts metering the given input device id, or the system default when
+    /// the id is empty. Calling start again switches the metered device.
+    bool start(const QString& deviceId = {});
     void stop();
     bool active() const { return source_ != nullptr; }
 

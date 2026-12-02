@@ -21,11 +21,21 @@ const KindName kKinds[] = {
     {InputKind::Camera, "camera", "Camera", true},
     {InputKind::Image, "image", "Image", false},
     {InputKind::MediaFile, "media", "Media File", true},
+    {InputKind::Photos, "photos", "Photos", false},
+    {InputKind::ImageSequence, "image-sequence", "Image Sequence", false},
+    {InputKind::VideoPlaylist, "video-playlist", "Video Playlist", true},
+    {InputKind::VideoDelay, "video-delay", "Video Delay", true},
     {InputKind::Title, "title", "Title", false},
     {InputKind::Color, "color", "Colour", false},
     {InputKind::Scene, "scene", "Scene", false},
     {InputKind::DeckLink, "decklink", "DeckLink", true},
     {InputKind::Ndi, "ndi", "NDI", true},
+    {InputKind::Stream, "stream", "Stream / SRT", true},
+    {InputKind::Dvd, "dvd", "DVD", true},
+    {InputKind::PowerPoint, "powerpoint", "PowerPoint", false},
+    {InputKind::VirtualSet, "virtual-set", "Virtual Set", false},
+    {InputKind::Browser, "browser", "Web Browser", true},
+    {InputKind::Replay, "replay", "Instant Replay", true},
 };
 
 const KindName* findKind(InputKind kind)

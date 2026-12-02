@@ -69,6 +69,19 @@ bool inputSupportsChromaKey(core::InputKind kind)
     case core::InputKind::Camera:
     case core::InputKind::Image:
     case core::InputKind::MediaFile:
+    case core::InputKind::Photos:
+    case core::InputKind::ImageSequence:
+    case core::InputKind::VideoPlaylist:
+    case core::InputKind::VideoDelay:
+    case core::InputKind::Ndi:
+    case core::InputKind::Stream:
+    case core::InputKind::Dvd:
+    case core::InputKind::PowerPoint:
+    case core::InputKind::Browser:
+    case core::InputKind::Replay:
+    // Virtual Set keys the camera inside its provider; it is listed here so
+    // the properties dialog exposes the controls, but the compositor skips it.
+    case core::InputKind::VirtualSet:
         return true;
     default:
         return false;

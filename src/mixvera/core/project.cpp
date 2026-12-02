@@ -41,6 +41,21 @@ std::vector<OverlayLayer> normalizedOverlays(const std::vector<OverlayLayer>& so
         auto& target = result[overlay.layer - 1];
         target.inputId = overlay.inputId;
         target.enabled = overlay.enabled && !overlay.inputId.empty();
+        target.mode = overlay.mode;
+        target.x = std::clamp(overlay.x, 0.0F, 1.0F);
+        target.y = std::clamp(overlay.y, 0.0F, 1.0F);
+        target.width = std::clamp(overlay.width, 0.01F, 1.0F);
+        target.height = std::clamp(overlay.height, 0.01F, 1.0F);
+        target.opacity = std::clamp(overlay.opacity, 0.0F, 1.0F);
+        target.panX = overlay.panX;
+        target.panY = overlay.panY;
+        target.zoomX = std::clamp(overlay.zoomX, 10.0F, 400.0F);
+        target.zoomY = std::clamp(overlay.zoomY, 10.0F, 400.0F);
+        target.rotate = std::clamp(overlay.rotate, -180.0F, 180.0F);
+        target.borderWidth = std::clamp(overlay.borderWidth, 0, 200);
+        target.borderRadius = std::clamp(overlay.borderRadius, 0, 400);
+        target.borderColor = overlay.borderColor;
+        target.durationMs = std::clamp(overlay.durationMs, 0, 86400000);
     }
     return result;
 }
@@ -95,6 +110,50 @@ InputDescriptor makeScene(const std::string& id, const std::string& name)
     scene.name = name;
     scene.kind = InputKind::Scene;
     return scene;
+}
+
+Json playlistToJson(const Playlist& playlist)
+{
+    Json items = Json::array();
+    for (const auto& item : playlist.items) {
+        items.push_back(Json{{"input", item.inputId},
+            {"durationMs", item.durationMs},
+            {"transition", transitionKindKey(item.transition)},
+            {"transitionDurationMs", item.transitionDurationMs}});
+    }
+    return Json{{"name", playlist.name}, {"items", items}, {"loop", playlist.loop},
+        {"manual", playlist.manual}, {"clearOverlays", playlist.clearOverlays}};
+}
+
+Playlist playlistFromJson(const Json& value)
+{
+    Playlist playlist;
+    if (!value.is_object()) {
+        return playlist;
+    }
+    playlist.name = value.value("name", std::string("Playlist"));
+    playlist.loop = value.value("loop", false);
+    playlist.manual = value.value("manual", false);
+    playlist.clearOverlays = value.value("clearOverlays", false);
+    if (value.contains("items") && value["items"].is_array()) {
+        for (const auto& entry : value["items"]) {
+            if (!entry.is_object()) {
+                continue;
+            }
+            PlaylistItem item;
+            item.inputId = entry.value("input", std::string());
+            if (item.inputId.empty()) {
+                continue;
+            }
+            item.durationMs = std::clamp(entry.value("durationMs", 5000), 500, 86400000);
+            item.transition = transitionKindFromKey(
+                entry.value("transition", std::string("fade")));
+            item.transitionDurationMs = std::clamp(
+                entry.value("transitionDurationMs", 500), 0, 60000);
+            playlist.items.push_back(item);
+        }
+    }
+    return playlist;
 }
 
 } // namespace
@@ -166,7 +225,16 @@ Json projectToJson(const Project& project)
     Json overlays = Json::array();
     for (const auto& overlay : normalizedOverlays(project.overlays)) {
         overlays.push_back(Json{{"layer", overlay.layer},
-            {"input", overlay.inputId}, {"enabled", overlay.enabled}});
+            {"input", overlay.inputId}, {"enabled", overlay.enabled},
+            {"mode", overlay.mode == OverlayMode::PictureInPicture ? "pip" : "full"},
+            {"x", overlay.x}, {"y", overlay.y}, {"width", overlay.width},
+            {"height", overlay.height}, {"opacity", overlay.opacity},
+            {"panX", overlay.panX}, {"panY", overlay.panY},
+            {"zoomX", overlay.zoomX}, {"zoomY", overlay.zoomY},
+            {"rotate", overlay.rotate}, {"borderWidth", overlay.borderWidth},
+            {"borderRadius", overlay.borderRadius},
+            {"borderColor", overlay.borderColor},
+            {"durationMs", overlay.durationMs}});
     }
 
     return Json{{"schema", "mixvera.project"}, {"version", 1},
@@ -180,10 +248,17 @@ Json projectToJson(const Project& project)
             Json{{"kind", transitionKindKey(project.transitionKind)},
                 {"durationMs", project.transitionDurationMs}}},
         {"overlays", overlays},
+        {"playlist", playlistToJson(project.playlist)},
         {"outputs",
             Json{{"recordingDirectory", project.outputs.recordingDirectory},
                 {"streamUrl", project.outputs.streamUrl},
-                {"streamKey", project.outputs.streamKey}}}};
+                {"streamKey", project.outputs.streamKey},
+                {"recordingBitrateKbps", project.outputs.recordingBitrateKbps},
+                {"recordingFragmented", project.outputs.recordingFragmented},
+                {"recordingContainer", project.outputs.recordingContainer},
+                {"externalScreen", project.outputs.externalScreen},
+                {"externalAlwaysOnTop", project.outputs.externalAlwaysOnTop},
+                {"externalHideCursor", project.outputs.externalHideCursor}}}};
 }
 
 Project projectFromJson(const Json& value)
@@ -224,11 +299,32 @@ Project projectFromJson(const Json& value)
             overlay.layer = entry.value("layer", 0);
             overlay.inputId = entry.value("input", std::string());
             overlay.enabled = entry.value("enabled", false);
+            overlay.mode = entry.value("mode", std::string("full")) == "pip"
+                ? OverlayMode::PictureInPicture
+                : OverlayMode::Fullscreen;
+            overlay.x = entry.value("x", 0.62F);
+            overlay.y = entry.value("y", 0.62F);
+            overlay.width = entry.value("width", 0.34F);
+            overlay.height = entry.value("height", 0.34F);
+            overlay.opacity = entry.value("opacity", 1.0F);
+            overlay.panX = entry.value("panX", 0.0F);
+            overlay.panY = entry.value("panY", 0.0F);
+            overlay.zoomX = entry.value("zoomX", 100.0F);
+            overlay.zoomY = entry.value("zoomY", 100.0F);
+            overlay.rotate = entry.value("rotate", 0.0F);
+            overlay.borderWidth = entry.value("borderWidth", 0);
+            overlay.borderRadius = entry.value("borderRadius", 0);
+            overlay.borderColor = entry.value("borderColor", std::string("#ffffff"));
+            overlay.durationMs = entry.value("durationMs", 0);
             overlays.push_back(overlay);
         }
         project.overlays = normalizedOverlays(overlays);
     } else {
         project.overlays = normalizedOverlays({});
+    }
+
+    if (value.contains("playlist") && value["playlist"].is_object()) {
+        project.playlist = playlistFromJson(value["playlist"]);
     }
 
     if (value.contains("outputs") && value["outputs"].is_object()) {
@@ -237,6 +333,16 @@ Project projectFromJson(const Json& value)
             "recordingDirectory", std::string("recordings"));
         project.outputs.streamUrl = outputs.value("streamUrl", std::string());
         project.outputs.streamKey = outputs.value("streamKey", std::string());
+        project.outputs.recordingBitrateKbps = std::clamp(
+            outputs.value("recordingBitrateKbps", 6000), 500, 100000);
+        project.outputs.recordingFragmented = outputs.value("recordingFragmented", false);
+        const std::string container = outputs.value(
+            "recordingContainer", std::string("mp4"));
+        project.outputs.recordingContainer = container == "mkv" ? "mkv" : "mp4";
+        project.outputs.externalScreen = std::clamp(
+            outputs.value("externalScreen", -1), -1, 16);
+        project.outputs.externalAlwaysOnTop = outputs.value("externalAlwaysOnTop", false);
+        project.outputs.externalHideCursor = outputs.value("externalHideCursor", true);
     }
 
     if (project.inputs.empty()) {
@@ -258,6 +364,12 @@ Project projectFromJson(const Json& value)
             overlay.enabled = false;
         }
     }
+    project.playlist.items.erase(std::remove_if(project.playlist.items.begin(),
+                                    project.playlist.items.end(),
+                                    [&](const PlaylistItem& item) {
+                                        return !findInput(project.inputs, item.inputId);
+                                    }),
+        project.playlist.items.end());
     return project;
 }
 

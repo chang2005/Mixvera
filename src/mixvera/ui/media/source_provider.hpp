@@ -37,6 +37,10 @@ public:
     }
 
     virtual bool ready() const { return true; }
+
+    /// Restarts playback / slideshow progress from the beginning. Providers
+    /// that do not play anything ignore this.
+    virtual void restart() {}
 };
 
 std::unique_ptr<SourceProvider> createSourceProvider(const core::InputDescriptor& input);

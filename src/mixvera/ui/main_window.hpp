@@ -1,15 +1,24 @@
 #pragma once
 
 #include "mixvera/core/project.hpp"
+#include "mixvera/ui/shortcut_bindings.hpp"
 #include "mixvera/ui/theme.hpp"
 
+#include <QColor>
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QPoint>
 #include <QSize>
+#include <QStringList>
 
+#include <functional>
 #include <memory>
+#include <vector>
 
+class QAction;
+class QImage;
 class QLabel;
+class QMenu;
 class QPushButton;
 
 namespace mixvera::ui {
@@ -37,6 +46,9 @@ public:
     /// Shows or hides the audio mixer dock (used by --show-mixer and presets).
     void setMixerVisible(bool visible);
 
+    /// Current keyboard bindings, including any saved overrides.
+    std::vector<ShortcutBinding> shortcutBindings() const;
+
     /// Switches the show canvas, including square and portrait sizes. The
     /// compositor, monitors and project follow immediately. Pass persist=false
     /// for screenshot or command line overrides that should not touch the
@@ -57,8 +69,31 @@ private:
 
     void applyProject(core::Project project);
     void persistProject();
+    void writeSession();
+    void syncProjectFromServices();
     void schedulePersist();
     QString projectPath() const;
+    QString sessionPath() const;
+    QString presetDirectory() const;
+
+    void updateWindowTitle();
+    void markModified();
+    bool maybeSavePreset();
+    bool savePreset(bool saveAs);
+    void openProjectFile(const QString& path);
+    void rememberRecentProject(const QString& path);
+    void rebuildRecentMenu();
+    void setPresetFolder();
+    void locateMissingMedia(core::Project& project);
+
+    QAction* addShortcutAction(QMenu* menu, const QString& action, const QString& menuText,
+        const QString& label, const QKeySequence& defaultKey,
+        std::function<void()> handler,
+        Qt::ShortcutContext context = Qt::WindowShortcut);
+    void registerShortcutAction(QAction* action, const QString& id, const QString& label,
+        const QKeySequence& defaultKey, Qt::ShortcutContext context = Qt::WindowShortcut);
+    void loadShortcutSettings();
+    void applyShortcutBindings(const std::vector<ShortcutBinding>& bindings);
 
     void applyTheme(theme::ThemeId id);
 
@@ -76,6 +111,7 @@ private:
     void onFtbToggled(bool engaged);
 
     void onOverlayToggled(int layer);
+    void onOverlaySettings();
     void showOverlayMenu(int layer, const QPoint& globalPos);
     void onOverlayAssigned(const QString& id, int layer);
     void onOverlayCleared(const QString& id);
@@ -106,6 +142,29 @@ private:
     void onRecordToggled(bool start);
     void onStreamToggled(bool start);
     void onSettings();
+    void applyAppSettings();
+    void triggerEvent(const QString& event, const std::string& inputId = {});
+    bool performCommand(const QString& action, const QString& input, const QString& text,
+        int number);
+    void showAlert(const QString& text, int durationMs, int layer, const QColor& colour);
+    QJsonObject webStatus() const;
+    std::string resolveInput(const QString& nameOrId) const;
+    void openMultiCorder();
+    void startMultiCorder(const QStringList& ids, const QString& folder);
+    void stopMultiCorder();
+    void updateMultiCorderStatus();
+
+    void onPlaylist();
+    void startPlaylist();
+    void stopPlaylist();
+    void playlistNext();
+    void playlistPrevious();
+    void playlistActivate(int index, bool first);
+
+    void toggleExternalOutput();
+    void openExternalOutput();
+    void closeExternalOutput();
+    void refreshMultiview(const QImage& program, const QImage& preview);
 
     void cutTo(const std::string& id);
     void previewInput(const std::string& id);

@@ -1,13 +1,13 @@
-# Mixvera 设计说明（0.6）
+# Mixvera 设计说明（0.8）
 
-这份文档说明 0.6 的界面、主题、调音台与设置界面的设计依据和实现约定，以及 0.5–0.6 新增的叠加层、转场、标题、竖屏画布、抠像、字幕、GT 标题包装与显示模式。配色与控件语义的取证过程见 [UI-SPEC.md](UI-SPEC.md)，三份原程序（OBS、vMix、SinSam）与 vMix GT 模板库的观察记录见 [RE-PROJECTS.md](RE-PROJECTS.md) 与 [RE-SINSAM.md](RE-SINSAM.md)。
+这份文档说明 0.8 的界面、主题、调音台、设置界面与输入 / 输出后端的设计依据和实现约定，以及 0.5–0.8 新增的叠加层、转场、标题、竖屏画布、抠像、字幕、标题包装、显示模式、新输入、输入效果、PlayList、输出窗口、预设、快捷键、流 / NDI / DVD / 即时回放 / PowerPoint / 虚拟演播室 / 浏览器输入、MultiCorder、Web 控制器、Tally、脚本、触发器、警报与音频监听。配色与控件语义的界面记录见 [UI-SPEC.md](UI-SPEC.md)。
 
-原则只有一句：**借鉴公开可观察的组织方式与颜色值，不复制任何专有代码、图标、字体或资源。**
+原则只有一句：**界面组织与颜色值保持专业导播软件的惯例，不复制任何专有代码、图标、字体或资源。**
 
 ## 设计目标
 
 1. **现场可用**：高频操作（硬切、自动、推子、静音）都在第一屏、单手可及的位置；状态颜色（预览橙、节目绿、录制红）在任何主题下都不变。
-2. **专业密度，而不是装饰密度**：参照 vMix「主窗体只有少量高频按钮，设置窗体承载全部配置」的分层，主窗口只放工作区与常驻状态，低频配置收进设置。
+2. **专业密度，而不是装饰密度**：主窗体只放少量高频按钮，设置窗体承载全部配置；主窗口只放工作区与常驻状态，低频配置收进设置。
 3. **一切主题化**：界面里不出现散落的颜色字面量；所有绘制与 QSS 都读取同一套 token，三套主题共享同一份样式表模板。
 4. **诚实**：界面只显示真实存在的数据。电平表跟随真实输入设备；音频尚未混入录制时，调音台底部直接写明。
 
@@ -22,7 +22,7 @@ theme::Palette（47 个 token + 3 个图标 URL）
         └─ 自绘控件（stage_view / mixer LevelMeter / ThemePreview）
 ```
 
-- `ThemeId` 三个取值：`Charcoal`（默认，vMix 式炭灰 + 橙色控制强调）、`Yami`（OBS 式蓝灰 + 蓝色强调）、`Daylight`（浅色高对比，供明亮导播间）。
+- `ThemeId` 三个取值：`Charcoal`（默认，炭灰表面 + 橙色控制强调）、`Yami`（蓝灰表面 + 蓝色强调）、`Daylight`（浅色高对比，供明亮导播间）。
 - `theme_stylesheet.hpp` 里是一份完整 QSS，颜色、图标全部写成 `{{window}}`、`{{accent}}`、`{{chevronDown}}` 这类占位符；`theme::styleSheet(id)` 一次性替换成对应主题的值。
 - 自绘控件不使用字面量：`stage_view.cpp` 的监视器底色、预览/节目标题条，`mixer_panel.cpp` 的电平表渐变，`settings_dialog.cpp` 的主题缩略图，都调用 `theme::palette()`。
 
@@ -44,7 +44,7 @@ theme::Palette（47 个 token + 3 个图标 URL）
 | `meterLow/Mid/High/Peak` | `#25A231` / `#37D247` / `#E5AF24` / `#C01C37` | 同左 | `#16A34A` / `#22C55E` / `#D97706` / `#DC2626` | 电平表分段 |
 | `onAccent` / `onPreview` / `onProgram` | `#14181C` / `#14181C` / `#FFFFFF` | `#FFFFFF` / `#14181C` / `#FFFFFF` | `#FFFFFF` ×3 | 强调色上的文字；橙色底在深色主题上用深色字，浅色主题用白字 |
 
-Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`、`#E5AF24` 直接来自 OBS `Yami.obt` 的 `--grey8/7/6`、`--blue3`、`--red3`、`--green2`、`--yellow2`。Charcoal 的窗口、转场面板与信号色来自 vMix 帮助截图的像素采样（见 UI-SPEC 的「vMix 主窗口布局与配色」）。
+Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`、`#E5AF24` 是蓝灰主题的三级表面与强调色。Charcoal 的窗口、转场面板与信号色取自专业导播软件的常见深色惯例（见 UI-SPEC 的布局与配色章节）。
 
 ### 图标
 
@@ -57,7 +57,7 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 3. `applyTheme(id)` 调用 `theme::setTheme` 与 `setStyleSheet(theme::styleSheet(id))`；打开设置对话框时主题可实时预览，取消则恢复进入前的主题。
 4. 接受设置后写回 `ui/theme`。生效时立即对主窗口与输出画布重设样式表。
 
-键别名：`yami` 与 `obs` 等价，`daylight` 与 `light` 等价，其余一律回退 Charcoal。
+键别名：`daylight` 与 `light` 等价，其余一律回退 Charcoal。
 
 ## 主窗口布局
 
@@ -65,20 +65,20 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 
 | 区域 | 尺寸 | 内容 |
 | --- | --- | --- |
-| 顶栏 | 高 52 | 品牌、工程名、面板开关（场景/调音台）、设置、全屏、REC / STREAM 胶囊 |
-| 场景 / 来源栏 | 宽 220–320，可收起 | OBS 式场景列表 + 图层列表（显隐、上移/下移、移除） |
+| 顶栏 | 高 44 | 品牌、预设快捷（新建 / 打开 / 另存为 / 最近）、工程名、场景 / 调音台开关、设置 / 全屏、REC / STREAM 胶囊 |
+| 场景 / 来源栏 | 宽 220–320，可收起 | 场景列表 + 图层列表（显隐、上移/下移、移除） |
 | 预览监视器 | 弹性 | 橙色标题条 `PREVIEW` |
-| 转场列 | 固定 156 | 硬切 / 自动 / 六种转场 / FTB / T-BAR / 时长 |
+| 转场列 | 固定 164 | 快速播放 / 硬切 / 自动 / 淡入淡出 / 混合 / 划像 / 立方缩放 / 缩放 / 飞入 / FTB / 四个转场槽 / 横向 T-BAR / MIX 读数 / 时长 |
 | 节目监视器 | 弹性 | 绿色标题条 `PROGRAM` |
 | 调音台 | 宽 280–520，可收起 | 见下一节 |
-| 输入条 | 固定高 212 | 横向滚动缩略图、编号、名称、PGM/PVW、分类筛选与搜索 |
-| 功能栏 | 固定高 54 | 添加输入、录制、推流、ON AIR / STANDBY |
+| 输入条 | 固定高 246 | 208×190 卡片：缩略图、编号、名称、关闭 / 快速播放 / 硬切 / 循环、叠加层 1–4 / 音频 / 属性；分类筛选与搜索 |
+| 功能栏 | 固定高 58 | 添加输入、录制、外部输出、推流、多路录制、播放列表、叠加、快照；右侧叠加层 1–4 与预览叠加 |
 
 监视器之间的间距 6 px，同一行内左右对称；预览/节目标题条用信号色，正文用 `onPreview` / `onProgram` 保证对比度。
 
 ## 调音台
 
-参照 OBS 的通道条模型（名称 → 推子 → 电平/数值 → 静音/监听），按 vMix 的竖向条形态排布。面板头部是 `AUDIO MIXER` 标题、当前音频设备胶囊（过长时省略到 176 px）和 SOLO 计数胶囊。
+通道条模型（名称 → 推子 → 电平/数值 → 静音/监听）按竖向条形态排布。面板头部是 `AUDIO MIXER` 标题、当前音频设备胶囊（过长时省略到 176 px）和 SOLO 计数胶囊。
 
 每条通道（宽 74 px）：
 
@@ -88,7 +88,7 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 4. 竖向推子 `QSlider#channelFader`，范围 -60…+12 dB，双击复位到 0 dB
 5. `M` / `S` 两个 28×20 切换按钮（静音 / 独奏）
 
-主通道（固定宽 92 px）：`MASTER` 标题、带刻度的电平表（0 / -6 / -12 / -24 / -48）、峰值保持线、dB 读数、`PGM` 标签。表体渐变按 OBS 电平分段（绿 → 黄 → 红），刻度文字用 `textMuted`。
+主通道（固定宽 92 px）：`MASTER` 标题、带刻度的电平表（0 / -6 / -12 / -24 / -48）、峰值保持线、dB 读数、`PGM` 标签。表体渐变按电平分段（绿 → 黄 → 红），刻度文字用 `textMuted`。
 
 面板底部是诚实说明：电平跟随系统默认录音设备；通道增益与静音随工程保存；音频尚未混入录制。
 
@@ -102,12 +102,20 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 
 | 页 | 内容 |
 | --- | --- |
-| 常规 | 主题卡片 ×3（含实时缩略图与说明）、跟随系统语言 / 简体中文 / English、启动时恢复上次会话 |
-| 视频 | 显示模式（横屏 / 竖屏）、画布预设、宽×高、帧率、宽高比；说明画布尺寸决定合成与录制分辨率 |
+| 显示 | 主题卡片 ×3（含实时缩略图与说明）、总线颜色预览、跟随系统语言 / 简体中文 / English、启动时恢复上次会话 |
+| 输出 / I / SRT | 显示模式（横屏 / 竖屏）、画布预设、宽×高、帧率、宽高比、输出尺寸、RTMP / SRT 服务器与串流密钥 |
+| 选项 | 输入默认值（Alpha / 隔行 / 自动加入场景 / 自动预览）与 PlayList、MultiCorder 说明 |
+| 性能 / 解码器 | 预览与缩略图帧率；ffmpeg 硬件加速（自动 / 软件 / D3D11VA / CUDA / DXVA2 / QSV）、ffmpeg 路径与 NDI 运行库状态 |
+| 音频输出 | 电平表输入设备、监听输出设备、监听开关与电平 |
+| 网络控制器 / Tally 灯 | HTTP 端口、LAN、Token 与遥控地址；UDP / TCP / 串口 Tally、波特率与测试消息 |
+| 触发器 / 脚本 / 警报 | 规则表；JavaScript 编辑器、运行与示例；警报文字、时长、层（1–4）、颜色与测试 |
+| 录制 | 录制目录、容器（MP4 / MKV）、码率与容错 MP4（后两项在高级设置中显示） |
+| 外部输出 | 目标显示器、总在最前、隐藏光标 |
 | 音频 | 输入设备、采样格式、监听说明与当前限制 |
-| 输出 | 录制目录（绝对路径）、ffmpeg 可用性、RTMP 服务器与串流密钥 |
-| 快捷键 | 键盘与鼠标操作对照（`shortcutKey` 键帽样式） |
+| 快捷键 | 可编辑动作表、按键查找、恢复默认；`OK` 前检测重复绑定 |
 | 关于 | 版本、Qt、编译器、平台、工程主页、许可、设计参考 |
+
+页脚左侧显示版本与「导入… / 导出… / 默认值」，中间状态提示，右侧「显示高级设置」与主 / 次按钮。导入 / 导出使用 JSON，覆盖主题、语言、画布、录制、外部输出、推流、快捷键与 `AppSettings`（输入默认值、性能、解码器、音频、Web、Tally、触发器、脚本、警报）。
 
 交互约定：
 
@@ -120,8 +128,8 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 
 - 所有 `tr()` 的 context 必须是 `mixvera::ui::类名`（Qt 运行期按命名空间+类查找）。
 - 主题名与描述位于 `theme.cpp`，不是 QObject，用带字面量的 `QCoreApplication::translate("Theme", "…")` 让 lupdate 能提取。
-- 文案 448 条，`.ts` 全部完成，`.qm` 经 `translations.qrc` 内嵌，发布时无需额外文件。
-- 术语沿用 OBS 中文语言包：硬切 / 淡入淡出 / 划像 / 推流 / 录制 / 调音台；不使用 vMix 机器翻译的「切 / 褪色 / 擦拭 / 流」。
+- 文案 966 条（0.8 起），`.ts` 全部完成，`.qm` 经 `translations.qrc` 内嵌，发布时无需额外文件。
+- 术语采用专业导播软件的通行中文说法：硬切 / 淡入淡出 / 划像 / 推流 / 录制 / 调音台。
 
 ## 截图与验收命令行
 
@@ -138,42 +146,45 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 | `--screenshot <path>` | 延时后保存主窗口截图并退出 |
 | `--settings-screenshot <path>` | 打开设置对话框、截图并退出 |
 | `--settings-page N` | 配合上一项，选中第 N 个导航页（0 起） |
+| `--add-input-screenshot <path>` | 打开 Input Select、截图并退出 |
+| `--add-input-category N` | 配合上一项，选中第 N 个输入类型（0 起） |
+| `--add-input-details N` | 配合上一项，选中第 N 个详情页签（0 = 抠像，1 = 输入效果） |
 | `--screenshot-delay <ms>` | 截图前的等待时间（默认 1500） |
 
 `tests/ui/test_ui_smoke.cpp` 覆盖主题：三套样式表非空、无残留 `{{token}}`、互不相同、键别名正确，以及 `mixvera/theme=daylight` 时主窗口样式表确实包含浅色底色。
 
-## OBS / vMix → Mixvera 对照（0.4 增量）
+## 主题、调音台与设置对照（0.4 增量）
 
-| 设计点 | 证据 | 落点 |
+| 设计点 | 依据 | 落点 |
 | --- | --- | --- |
-| 三套主题、蓝/橙两套强调色 | OBS `Yami.obt` 的 `--grey*` / `--blue3`；vMix 截图取色 | `theme.cpp` |
-| 浅色高对比主题 | OBS 自带 Light 主题的分类思路（浅底 + 深字 + 深强调） | `theme.cpp` 的 Daylight |
-| 通道条：名称 / 推子 / 电平 / 静音 | OBS 主题对象名 `vMixerScrollArea`、`volMeterFrame` 与混音器语义 | `mixer_panel.cpp` |
-| 竖向条与数值刻度 | vMix 调音台形态 | 同上 |
-| 设置左侧分类导航 | OBS「设置 → 常规/视频/音频/输出/快捷键/关于」的分类 | `settings_dialog.cpp` |
-| 主题选择即时预览 | OBS 外观设置的选择方式 | `SettingsDialog::themePreviewRequested` |
-| 主窗体低频按钮、设置承载配置 | vMix 语言包条目分布（主窗体 38 条 vs 设置 262 条） | 主窗口 / 设置的信息分层 |
+| 三套主题、蓝/橙两套强调色 | 专业导播软件的深色界面惯例 | `theme.cpp` |
+| 浅色高对比主题 | 浅底 + 深字 + 深强调的浅色主题分类思路 | `theme.cpp` 的 Daylight |
+| 通道条：名称 / 推子 / 电平 / 静音 | 混音器通道条的通行语义 | `mixer_panel.cpp` |
+| 竖向条与数值刻度 | 竖向调音台形态 | 同上 |
+| 设置左侧分类导航 | 「常规/视频/音频/输出/快捷键/关于」的分类 | `settings_dialog.cpp` |
+| 主题选择即时预览 | 外观设置的实时预览方式 | `SettingsDialog::themePreviewRequested` |
+| 主窗体低频按钮、设置承载配置 | 高频操作在主窗体、配置在设置的分层 | 主窗口 / 设置的信息分层 |
 
-## 0.5 增量：叠加层、转场与标题（SinSam 观察）
+## 0.5 增量：叠加层、转场与标题
 
-0.5 的功能范围来自 [RE-SINSAM.md](RE-SINSAM.md) 的功能地图；界面上没有引入 SinSam 的任何视觉元素，只借鉴总线顺序与交互语义。
+0.5 的功能范围来自下游叠加层与标题控制的通行导播语义；界面上不引入任何第三方视觉元素。
 
-| 设计点 | 证据（SinSam） | 落点 |
+| 设计点 | 依据 | 落点 |
 | --- | --- | --- |
-| 4 路下游叠加层，位于转场后、FTB 前 | tools.json `OverlayInput1..4`、`PreviewOverlayInput*`；vMix 同语义 | `OverlayLayer`、`Compositor::applyOverlays`、页脚 OVERLAY 1–4 |
-| 预览叠加开关 | `PreviewOverlayInput` | 页脚 `PVW OVL` 复选框 |
-| 每层可指定任意输入、独立开关 | tools.json Overlay 类别 | 页脚按钮（点击开关、右键换输入）与输入条右键「叠加层」子菜单 |
-| Fly / Cube 转场 | tools.json Transition 类别的 `Fly`、`Cube` | `TransitionKind` 扩展、`Compositor::mix`、转场栏 2×3 网格 |
-| 标题预置：全屏 / 下三分之一 / 倒计时 / 比分牌 | SKILL.md 标题控制与 `TitleProperty*Layout` 资源名 | `TitleProvider` 四种绘制、`AddInputDialog` 标题页 |
-| 倒计时开始 / 暂停 / 重置 | tools.json Title 类别 | 输入条右键「标题控制」子菜单；运行参数（end/remaining/paused）随工程保存 |
-| 比分递增 / 递减 | tools.json `Increment` | 同一子菜单的「主队/客队得分 ±1」 |
-| 截图（含叠加与 FTB 的节目输出） | tools.json Output 类别的 `Snaphost`（原文如此） | 页脚「快照」按钮、输出菜单、`Ctrl+Shift+P` |
+| 4 路下游叠加层，位于转场后、FTB 前 | 下游键总线语义 | `OverlayLayer`、`Compositor::applyOverlays`、页脚 OVERLAY 1–4 |
+| 预览叠加开关 | 预览叠加语义 | 页脚 `PVW OVL` 复选框 |
+| 每层可指定任意输入、独立开关 | 叠加层通道语义 | 页脚按钮（点击开关、右键换输入）与输入条右键「叠加层」子菜单 |
+| Fly / Cube 转场 | 3D 运动转场 | `TransitionKind` 扩展、`Compositor::mix`、转场栏 2×3 网格 |
+| 标题预置：全屏 / 下三分之一 / 倒计时 / 比分牌 | 标题控制语义 | `TitleProvider` 四种绘制、`AddInputDialog` 标题页 |
+| 倒计时开始 / 暂停 / 重置 | 计时控制 | 输入条右键「标题控制」子菜单；运行参数（end/remaining/paused）随工程保存 |
+| 比分递增 / 递减 | 比分控制 | 同一子菜单的「主队/客队得分 ±1」 |
+| 截图（含叠加与 FTB 的节目输出） | 节目快照 | 页脚「快照」按钮、输出菜单、`Ctrl+Shift+P` |
 
 叠加层像素流程刻意保持简单：预览与节目先各自 `renderInput`，转场混合后按 1→4 的顺序把每层以 `drawCover` 铺满画布，最后 FTB。录制与推流收到的就是这条链路的输出。
 
-## 0.6 增量：竖屏画布、抠像与字幕（SinSam 观察）
+## 0.6 增量：竖屏画布、抠像与字幕
 
-0.6 的范围同样来自 [RE-SINSAM.md](RE-SINSAM.md)。三项能力都接在已有管线上，没有引入新窗口、新依赖或专有格式。
+0.6 的三项能力都接在已有管线上，没有引入新窗口、新依赖或专有格式。
 
 ### 画布方向
 
@@ -211,7 +222,7 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 - `captions` 存多行预置文案，`captionIndex` 指向当前行，`text` 是实际渲染文本。输入条右键「下一句 / 上一句」按行数取模并同时写回 `captionIndex` 与 `text`；「设置字幕文字…」直接改 `text`，`captionClear` 清空。
 - 样式、文案、当前行与滚动速度都随工程保存；竖屏下字幕按画布宽度换行，不再被横向工作区裁切。
 
-## 0.6 增量（续）：GT 标题包装与显示模式
+## 0.6 增量（续）：标题包装与显示模式
 
 0.6 的界面入口只有三处新增：「添加输入」的「标题包装」样式与元素编辑器、输入条右键的标题预置菜单，以及设置 → 视频的「显示模式」。其余变化都在渲染层。
 
@@ -226,8 +237,8 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 
 `TitlePackage` 是只读模型：`load()` 解析一次，`render(canvas, …)` 按任意画布逐帧栅格化。
 
-- **格式**：`.gtzip`（zip 内 `document.xml` + `resources.xml`）用内置只读 ZIP 读取器打开（stored / deflated，拒绝加密、Zip64，单个包上限 64 MB / 2048 项）；`.xaml` / `.sinsamtitle` 与未压缩目录直接读 `document.xml`，图片相对文档目录解析。UTF-8 BOM 与 XML 声明不一致时仍按 UTF-8 解析。
-- **缩放**：先 `contain` 到画布，再对 GT Vertical 的 3412×1920 艺术板按高度适配并居中——竖屏 1080×1920 下正好取中间 1080 宽的区域。
+- **格式**：`.gtzip`（zip 内 `document.xml` + `resources.xml`）用内置只读 ZIP 读取器打开（stored / deflated，拒绝加密、Zip64，单个包上限 64 MB / 2048 项）；散装的 `.xaml` 包装文档与未压缩的包装目录直接读 `document.xml`，图片相对文档目录解析。UTF-8 BOM 与 XML 声明不一致时仍按 UTF-8 解析。
+- **缩放**：先 `contain` 到画布，再对竖屏模板常用的 3412×1920 艺术板按高度适配并居中——竖屏 1080×1920 下正好取中间 1080 宽的区域。
 - **元素**：容器 `Composition` / `Layer` 递归绘制；`Rectangle`（圆角 / 描边）、`Ellipse`、`Triangle`、`RightTriangle`、`TextBlock`、`Image`、`Ticker`、`QRCode`。容器与叶子都应用 `Opacity`、`Visible`、`Transform Rotate` 与动画状态。
 - **画笔**：`Brush Type` 为空时按子节点推断（`Bitmap` 子节点 → 位图，`Stops` / `StartPoint` → 线性渐变）；缺 `Color` 视为透明；色标按 `Position` 稳定排序。
 - **动画**：`Storyboard` 按 `Type` 分成入口（空）、`TransitionOut`、`DataChangeIn`、`DataChangeOut`；缺省 `Duration` 0.5 s。`animationFor()` 把 Fade / Fly / Reveal / Expand / ZoomFade / Zoom / Bounce / Rotate 折算为 `AnimationState{opacity, offset, scale, rotation, reveal, revealDirection, scaleAnchor}`，由 `drawNode` 统一应用。
@@ -236,15 +247,89 @@ Yami 的 `#13141A`、`#1D1F26`、`#272A33`、`#284CB8`、`#C01C37`、`#37D247`�
 - **预置**：输入参数 `titlePreset:<n>:label` 与 `titlePreset:<n>:<fullKey>` 快照全部 `titleText:` / `titleColor:` / `titleImage:`；「下一个 / 上一个」按已有槽位循环，应用前先擦除当前元素覆盖，再写入预置，并记录 `titlePresetChanged`。provider 用该时间戳选择 `DataChangeIn` 并计算 `dataChangeSeconds`。
 - **原地更新**：`TitleProvider::update()` 拒绝样式与包装路径变化；其余参数重放后仍保留 `packageClock_`、`tickerClock_` 与 `presetChangedMs_`。`Compositor::sync()` 因此可以在文本 / 颜色 / 图片 / 预置变化时跳过重建，滚动字幕与入场动画不回到起点。
 
+## 0.7 增量：本地导播功能
+
+0.7 的界面增量集中在主工作区、转场列、输入条、Input Select、设置分类与快捷键。
+
+### 主工作区与转场列
+
+- 顶栏压缩到 44 px：左侧品牌与预设快捷按钮，随后是工程名与场景 / 调音台开关；右侧设置、全屏、REC / STREAM 胶囊。低频文件命令收进菜单，顶栏只保留高频入口。
+- 转场列宽 164 px，纵向排列：快速播放、硬切、自动、当前转场（Fade / Merge / Wipe / CubeZoom）与紧凑的 Zoom / Fly、FTB、四个转场槽、横向 T-Bar、MIX 读数与时长。`快速播放` 调 `Compositor::restart()`，只重置预览输入的播放位置。
+- AUTO 的完成检查在采样总线之前；到达 100% 立即 `take()` 并归零位置，结束帧按新节目渲染，不出现旧画面闪回。
+- 输入条卡片 208×190：缩略图 198×104，第一行关闭 / 快速播放 / 硬切 / 循环，第二行叠加层 1–4 / 音频 / 属性。叠加层按钮按 `Project::overlays` 点亮，循环 / 静音写回输入参数。
+- 页脚顺序对齐导播工作流：添加输入 / 录制 / 外部输出 / 推流 / 多路录制 / 播放列表 / 叠加 / 快照；右侧保留叠加层 1–4 与预览叠加开关。
+
+### Input Select
+
+- 左侧 184 px 类型列表 + 右侧设置页 + 底部「抠像 / 输入效果」页签；0.8 起 21 个类别全部可用，「确定」只在必填项为空时禁用。
+- 视频页支持最近文件（`QSettings` `inputs/recentFiles`，最多 12 条）、Alpha、隔行、数量 1–99 与清除；数量由 `MainWindow::onAddInput()` 批量创建，名称自动追加序号并避开已有名称。
+- 类型覆盖视频、摄像头、屏幕 / 窗口采集、图片、照片、图片序列、视频播放列表、视频延迟、标题、纯色、测试图案、DVD、NDI、流 / SRT、即时回放、PowerPoint、虚拟演播室、网页浏览器、视频通话与 Zoom；后九类在 0.8 接入真实后端。
+- 抠像页只在支持的输入上启用；标题等不支持抠像的类型自动切到「输入效果」。输入效果按行分组：Position、Crop、Border、Colour、Category，数值用紧凑 `QSpinBox`。
+- 效果属于输入而不是场景项：同一个输入放进多个场景时效果一致；场景项的 `x/y/width/height/opacity` 仍负责场景内布局。属性对话框复用 Input Select，锁定类型与数量。
+
+### 页脚、Output 与 View
+
+- 页脚新增 `PlayList` 与 `External` 按钮：前者打开播放列表，后者开关第二屏；`External` 的提示写明 `Ctrl+E`。
+- Output 菜单新增 Recording Information、External Output（可勾选）、PlayList（`Ctrl+L`）、PlayList Next / Previous / Stop、Overlay Settings。
+- View 菜单新增 MultiView 勾选项；窗口关闭时动作自动取消勾选。
+- 逐层叠加设置用单一对话框 + 图层下拉，避免 4 个重复页面；PIP 几何用 0–100% 相对画布，自动隐藏用秒数，0 表示直到手动关闭。
+
+### 预设与快捷键
+
+- 文件菜单按使用频率排列：New / Open / Save / Save As → Open Recent / Open Last Preset / Set Preset Folder → Settings → Exit。最近预设显示文件名、悬停显示完整路径，超过 10 个自动淘汰。
+- 保存语义在标题栏体现：只有已命名预设且存在未保存更改时显示 `*`；未命名工程仍写会话文件，关闭不询问。关闭 / 新建 / 打开前统一走 `maybeSavePreset()` 三选一。
+- 快捷键页由只读表改为 `QTableWidget` + `QKeySequenceEdit`：每个动作一行，顶部可按按键查找并选中对应行，底部恢复默认。冲突检测在 `accept()` 中完成，重复组合会指出两个动作名并拒绝关闭。
+- 快捷键 id 稳定（`project.save`、`switch.cut`、`output.external` 等），QSettings 键为 `shortcuts/<id>`；菜单文字与设置页标签分开，菜单保留 `&` 助记符。
+
+### 输出窗口
+
+- External Output 是无边框全屏窗口，不抢主窗口的菜单与快捷键；Esc 只关闭输出窗口。屏幕选择在设置 → 输出中持久化，`Auto` 优先第二显示器，单屏时回退主屏。
+- MultiView 固定为顶部 Program / Preview 两个大画面 + 下方 4 列网格；没有信号时画 “No signal”，窗口隐藏时不刷新，避免无谓合成。
+
+## 0.8 增量：补齐输入、输出与控制
+
+0.8 的目标不是再加一层占位，而是把 0.7 明确标为「未实现」的入口全部接到可运行后端；设计原则仍是优先复用已有 Qt / ffmpeg / Win32 能力，不引入厂商 SDK、不复制闭源运行时。
+
+### 输入来源
+
+- **ffmpeg 类**：流 / SRT 与 DVD 共用 `FfmpegVideoProvider`。参数先拼 `scale / pad / fps` 滤镜，再输出 `rawvideo bgra`；`url` 与 `file` 只作为 ffmpeg 参数，不经过 shell。断线重连由 `loop` 参数控制，解码器加速从 `AppSettings::decoderHwAccel` 读取并映射为 `-hwaccel`。
+- **NDI**：`ndi_runtime` 用 `QLibrary` 动态解析 NDI 5/6 的稳定 C ABI，避免把 SDK 头文件或 DLL 放进仓库。搜索顺序为 `MIXVERA_NDI_RUNTIME`、`NDI_RUNTIME_DIR`、标准 NDI Runtime 安装路径；只加载 `Processing.NDI.Lib.x64.dll`。接收端优先 BGRA / BGRX，UYVY 在 CPU 上按 BT.601 转换。
+- **即时回放**：`programReplayBuffer()` 是进程级单例，主窗口在 tick 中把节目帧压成 JPEG（10 fps、960×540、质量 76）。`ReplayProvider` 只读快照并按速度 / 循环播放，不再复制一份历史，避免多输入叠加时内存翻倍。
+- **PowerPoint**：`QProcess` 调 PowerShell + COM `Presentation.Export(folder, "PNG", 1920, 1080)`，导出完成后按幻灯片间隔读取 PNG；导出在后台进程完成，UI 线程只轮询结果。没有 Office 时在输入条显示错误，不阻塞主窗口。
+- **虚拟演播室**：`VirtualSetProvider` 内部完成摄像头取帧、色度键控和背景合成，因此 `Compositor` 跳过该类型的二次抠像；背景图与主持人缩放属于 provider 参数。
+- **浏览器 / 视频通话 / Zoom**：用 Edge `--app=<url>` 打开独立窗口，按进程树找到窗口句柄，`PrintWindow(PW_CLIENTONLY | PW_RENDERFULLCONTENT)` 抓客户区。它是窗口捕获而不是 CEF 嵌入，因此不需要 Qt WebEngine，也不增加安装体积；代价是窗口必须可见。
+
+### 输出、控制与设置
+
+- **MultiCorder**：每个勾选输入对应一个 `Recorder`，主窗口每 tick 用 `renderInputFrame()` 取该输入的独立画面并 `submit()`；文件名包含输入名、时间戳和编号，避免同名覆盖。停止时逐个关闭写管道。
+- **SRT 输出**：`Recorder::startStreaming()` 按 URL 选择容器复用器：`srt://` / `udp://` / `rist://` → `mpegts`，`rtsp://` → `rtsp` + TCP，其余 → `flv`；不依赖 libsrt 的 C++ API，直接复用 ffmpeg 的协议层。
+- **Web 控制器**：本机 Qt 缺少 HttpServer 所需的 WebSockets，因此用 `QTcpServer` 实现最小 HTTP/1.1：读取请求头、Content-Length 与表单体，统一返回 `Content-Length` 后关闭连接。状态与命令通过 `std::function` 回调注入，传输层不依赖 `MainWindow`。
+- **Tally**：UDP 直接 `writeDatagram`；TCP 非阻塞连接，断开时排队写入；串口用 `QSerialPort`。三路共用换行文本协议，状态去重避免每 tick 重发。
+- **脚本**：`QJSEngine` 只暴露白名单 `Q_INVOKABLE` 方法；`ScriptRunner` 显式 `CppOwnership`，防止无父对象被 JS 引擎回收。脚本错误回传行号，不中断演出。
+- **触发器与警报**：`AppSettings::ActivatorRule` 把事件名映射到 `performCommand()`；`AlertOverlay` 用 `QPainter` 按警报层（1 = 顶部，4 = 底部）绘制横幅并按剩余时间淡出，不修改工程。
+- **设置应用**：`AppSettings` 是唯一持久化入口；`MainWindow::applyAppSettings()` 根据新值重启 Web / Tally / 音频监听、调整 tick 间隔与缩略图节流。设置对话框只编辑副本，确定后才写入并应用。
+
+### 测试
+
+- `mixvera_new_services_tests` 覆盖 AppSettings JSON 往返与边界夹紧、ReplayBuffer 的帧率限制 / 淘汰 / 解码、Web 控制器的鉴权 / 状态 / 命令 / 表单体、Tally UDP 报文与重连重发、脚本宿主调用与错误、警报分层绘制，以及设置对话框 16 页和 AppSettings 控件往返。
+- Input Select 回归测试遍历 21 个类别，断言全部可用、描述符种类与列表元数据一致，并验证流 URL 与浏览器 URL 写入参数。
+
 ## 边界
 
+- NDI 输入要求系统已安装 NDI 5/6 Runtime；Mixvera 不捆绑、不下载运行库，未安装时只显示占位。DeckLink / AJA / Magewell 仍需要厂商 SDK 与硬件。
+- 浏览器、视频通话与 Zoom 输入是 Edge 应用窗口捕获，必须保持窗口可见；最小化、关闭或被完全遮挡时可能停止更新。
+- PowerPoint 输入要求本机安装桌面版 PowerPoint；导出是异步的，切换演示文稿后需要等待首轮 PNG 导出。
+- MultiCorder 每路独立编码，CPU / 磁盘占用随勾选数量线性增长；录制仍不包含音频。即时回放固定 10 fps、最长 30 秒、960×540，不提供多通道或标记时间线。
+- Web 控制器是明文 HTTP，没有 TLS；启用 LAN 时必须设置 Token，或只在本机监听。Tally 为换行文本协议，不支持 MIDI / GPI 硬件。
+- 音频监听只是把所选输入设备环回到输出设备，不做混音总线、DSP、路由或回声消除。
 - 调音台不做音频路由与混音总线；solo 只是监听状态，不改变输出。
 - 没有为高 DPI 单独提供图标位图；SVG 图标由 Qt 缩放。
 - Daylight 主题下监视器仍为近黑底，这是刻意的：节目画面不应因为界面主题变亮而失真。
-- 叠加层是全画布 `drawCover`，不做逐层位置/缩放调整；需要布局时把内容放进场景再作为叠加输入。
-- 倒计时走真实时钟（`countdownEnd` 时间戳），暂停/恢复会换算剩余毫秒；GT 包装的倒计时字段使用 `|` 后的格式段。
-- 抠像是整幅色度键控，不做 SinSam 的区域抠图、遮罩形状（圆形 / 矩形 / 爱心等）或 AI 抠像；光线复杂时靠相似度 / 平滑度 / 溢色三个参数手动调。
-- 标题包装只读：支持 GT 文档的常用子集（元素、画笔、Storyboard、Ticker、时钟、QR），不渲染 `Effect`（模糊 / 阴影）、`DataFlags` 数据绑定，也不读取 `.pag` / `.vzae` 特效字幕、`.mov` 透明动画或在线标题；Mixvera 不是 GT 设计器，不写回 `.gtzip`。
-- 包装文本按 Qt 字体度量排版；GT 模板引用的字体缺失时回退到系统字体链，换行与字距可能与 vMix / WPF 略有差异。
-- 竖屏只改变画布方向，工作区仍是横向双监视器；SinSam 的「切换界面模式 / 切换界面布局」与「专业模式 / 电商模式」不移植。
-- 不复制 OBS / vMix / SinSam 的 QSS 全文、图标、字体、语言包文本、窗体坐标或标题模板。
+- 叠加层支持全屏与画中画、几何、透明度、平移 / 缩放 / 旋转、边框与自动隐藏；尚不支持 Stinger 视频叠加、逐层效果动画与拖动编辑。需要复杂布局时把内容放进场景再作为叠加输入。
+- 输入效果在 UI 线程逐像素处理；1080p 30 fps 下全开裁剪 / 调色 / 锐化会明显增加 CPU。中性参数提前返回，但 4K 或多路同时开效果仍可能掉帧。
+- 倒计时走真实时钟（`countdownEnd` 时间戳），暂停/恢复会换算剩余毫秒；标题包装的倒计时字段使用 `|` 后的格式段。
+- 抠像是整幅色度键控，不做区域抠图、遮罩形状或 AI 抠像；光线复杂时靠相似度 / 平滑度 / 溢色三个参数手动调。
+- 标题包装只读：支持包装文档的常用子集（元素、画笔、Storyboard、Ticker、时钟、QR），不渲染 `Effect`（模糊 / 阴影）、`DataFlags` 数据绑定，也不读取 `.pag` / `.vzae` 特效字幕、`.mov` 透明动画或在线标题；Mixvera 不写回 `.gtzip`。
+- 包装文本按 Qt 字体度量排版；模板引用的字体缺失时回退到系统字体链，换行与字距可能略有差异。
+- 竖屏只改变画布方向，工作区仍是横向双监视器；不提供界面布局模式切换。
+- 不复制任何第三方软件的 QSS 全文、图标、字体、语言包文本、窗体坐标或标题模板。

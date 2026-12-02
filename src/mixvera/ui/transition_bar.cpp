@@ -27,12 +27,10 @@ TransitionBar::TransitionBar(QWidget* parent)
     : QFrame(parent)
 {
     setObjectName("transitionBar");
-    setFixedWidth(156);
+    setFixedWidth(164);
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 8, 8, 8);
-    root->setSpacing(5);
-
-    root->addWidget(label(tr("TRANSITION"), "dockTitle", this));
+    root->setContentsMargins(7, 7, 7, 7);
+    root->setSpacing(4);
 
     liveName_ = label(QString(), "controlLabel", this);
     liveName_->setWordWrap(true);
@@ -40,37 +38,99 @@ TransitionBar::TransitionBar(QWidget* parent)
     liveName_->setMinimumHeight(28);
     root->addWidget(liveName_);
 
-    cut_ = new QPushButton(tr("CUT"), this);
+    quickPlay_ = new QPushButton(tr("Quick Play"), this);
+    quickPlay_->setObjectName("quickPlayButton");
+    quickPlay_->setToolTip(tr("Restart the preview input from the beginning"));
+    quickPlay_->setCursor(Qt::PointingHandCursor);
+    quickPlay_->setMinimumHeight(30);
+    root->addWidget(quickPlay_);
+
+    cut_ = new QPushButton(tr("Cut"), this);
     cut_->setObjectName("cutButton");
     cut_->setToolTip(tr("Cut to preview (Space)"));
     cut_->setCursor(Qt::PointingHandCursor);
-    cut_->setMinimumHeight(38);
+    cut_->setMinimumHeight(34);
     root->addWidget(cut_);
 
-    auto_ = new QPushButton(tr("AUTO"), this);
+    auto_ = new QPushButton(tr("Auto"), this);
     auto_->setObjectName("autoButton");
     auto_->setToolTip(tr("Run the selected transition (Enter)"));
     auto_->setCursor(Qt::PointingHandCursor);
-    auto_->setMinimumHeight(38);
+    auto_->setMinimumHeight(34);
     root->addWidget(auto_);
 
-    auto* types = new QGridLayout;
-    types->setSpacing(4);
+    auto* types = new QVBoxLayout;
+    types->setSpacing(3);
     fade_ = typeButton(core::TransitionKind::Fade, tr("Fade"));
     wipe_ = typeButton(core::TransitionKind::Wipe, tr("Wipe"));
-    slide_ = typeButton(core::TransitionKind::Slide, tr("Slide"));
-    zoom_ = typeButton(core::TransitionKind::Zoom, tr("Zoom"));
-    fly_ = typeButton(core::TransitionKind::Fly, tr("Fly"));
-    cube_ = typeButton(core::TransitionKind::Cube, tr("Cube"));
-    types->addWidget(fade_, 0, 0);
-    types->addWidget(wipe_, 0, 1);
-    types->addWidget(slide_, 1, 0);
-    types->addWidget(zoom_, 1, 1);
-    types->addWidget(fly_, 2, 0);
-    types->addWidget(cube_, 2, 1);
+    slide_ = typeButton(core::TransitionKind::Slide, tr("Merge"));
+    cube_ = typeButton(core::TransitionKind::Cube, tr("CubeZoom"));
+    types->addWidget(fade_);
+    types->addWidget(slide_);
+    types->addWidget(wipe_);
+    types->addWidget(cube_);
     root->addLayout(types);
 
+    auto* moreTypes = new QHBoxLayout;
+    moreTypes->setSpacing(3);
+    zoom_ = typeButton(core::TransitionKind::Zoom, tr("Zoom"));
+    fly_ = typeButton(core::TransitionKind::Fly, tr("Fly"));
+    zoom_->setProperty("compact", true);
+    fly_->setProperty("compact", true);
+    moreTypes->addWidget(zoom_);
+    moreTypes->addWidget(fly_);
+    root->addLayout(moreTypes);
+
+    ftb_ = new QPushButton(tr("FTB"), this);
+    ftb_->setObjectName("ftbButton");
+    ftb_->setCheckable(true);
+    ftb_->setToolTip(tr("Fade to black (program out)"));
+    ftb_->setMinimumHeight(28);
+    root->addWidget(ftb_);
+
+    auto* slotRow = new QHBoxLayout;
+    slotRow->setSpacing(3);
+    const core::TransitionKind slotKinds[] = {
+        core::TransitionKind::Fade,
+        core::TransitionKind::Wipe,
+        core::TransitionKind::Slide,
+        core::TransitionKind::Cube,
+    };
+    for (int index = 0; index < 4; ++index) {
+        auto* slot = new QPushButton(QString::number(index + 1), this);
+        slot->setObjectName("transitionSlot");
+        slot->setToolTip(tr("Recall transition slot %1").arg(index + 1));
+        slot->setCursor(Qt::PointingHandCursor);
+        slot->setFixedHeight(24);
+        slotRow->addWidget(slot);
+        const core::TransitionKind slotKind = slotKinds[index];
+        connect(slot, &QPushButton::clicked, this, [this, slotKind] {
+            kind_ = slotKind;
+            syncTypeButtons();
+            emit kindChanged(kind_);
+        });
+    }
+    root->addLayout(slotRow);
+
+    root->addStretch(1);
+    auto* tbarLabel = label(tr("T-BAR"), "controlLabel", this);
+    tbarLabel->setAlignment(Qt::AlignCenter);
+    root->addWidget(tbarLabel);
+
+    tbar_ = new QSlider(Qt::Horizontal, this);
+    tbar_->setObjectName("tbar");
+    tbar_->setRange(0, 1023);
+    tbar_->setValue(0);
+    tbar_->setToolTip(tr("Drag past 50% to complete the transition"));
+    tbar_->setFixedHeight(30);
+    root->addWidget(tbar_);
+
+    mix_ = label(QStringLiteral("MIX 000%"), "mixReadout", this);
+    mix_->setAlignment(Qt::AlignCenter);
+    root->addWidget(mix_);
+
     duration_ = new QSpinBox(this);
+    duration_->setObjectName("transitionDuration");
     duration_->setRange(100, 5000);
     duration_->setSingleStep(50);
     duration_->setValue(500);
@@ -79,30 +139,7 @@ TransitionBar::TransitionBar(QWidget* parent)
     duration_->setFixedWidth(96);
     root->addWidget(duration_, 0, Qt::AlignHCenter);
 
-    ftb_ = new QPushButton(tr("FTB"), this);
-    ftb_->setObjectName("ftbButton");
-    ftb_->setCheckable(true);
-    ftb_->setToolTip(tr("Fade to black (program out)"));
-    ftb_->setMinimumHeight(32);
-    root->addWidget(ftb_);
-
-    root->addSpacing(2);
-    auto* tbarLabel = label(tr("T-BAR"), "controlLabel", this);
-    tbarLabel->setAlignment(Qt::AlignCenter);
-    root->addWidget(tbarLabel);
-
-    tbar_ = new QSlider(Qt::Vertical, this);
-    tbar_->setObjectName("tbar");
-    tbar_->setRange(0, 1023);
-    tbar_->setValue(0);
-    tbar_->setToolTip(tr("Drag past 50% to complete the transition"));
-    tbar_->setMinimumHeight(120);
-    root->addWidget(tbar_, 1, Qt::AlignHCenter);
-
-    mix_ = label(QStringLiteral("MIX 000%"), "mixReadout", this);
-    mix_->setAlignment(Qt::AlignCenter);
-    root->addWidget(mix_);
-
+    connect(quickPlay_, &QPushButton::clicked, this, &TransitionBar::quickPlayRequested);
     connect(cut_, &QPushButton::clicked, this, &TransitionBar::cutRequested);
     connect(auto_, &QPushButton::clicked, this, &TransitionBar::autoRequested);
     connect(ftb_, &QPushButton::toggled, this, &TransitionBar::ftbToggled);

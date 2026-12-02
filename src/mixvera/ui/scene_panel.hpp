@@ -14,7 +14,7 @@ class QToolButton;
 
 namespace mixvera::ui {
 
-/// OBS style left column: the scene list with the layers of the selected
+/// Left column: the scene list with the layers of the selected
 /// scene below it.
 class ScenePanel final : public QFrame {
     Q_OBJECT

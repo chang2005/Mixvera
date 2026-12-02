@@ -1,0 +1,39 @@
+********* Start testing of MediaTest *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 13.1.0), windows 11
+PASS   : MediaTest::initTestCase()
+PASS   : MediaTest::screenCaptureProducesFrames()
+PASS   : MediaTest::windowEnumerationFindsWindows()
+FAIL!  : MediaTest::compositorRendersCapturedSource() 'brightness > 0' returned FALSE. (Captured desktop rendered completely black)
+D:/Mixvera/tests/media/test_media.cpp(153) : failure location
+QWARN  : MediaTest::titleStylesRender() QFontDatabase: Cannot find font directory D:/Qt/6.8.3/mingw_64/lib/fonts.
+Note that Qt no longer ships fonts. Deploy some (from https://dejavu-fonts.github.io/ for example) or switch to fontconfig.
+PASS   : MediaTest::titleStylesRender()
+SKIP   : MediaTest::titlePackageRendersInstalledTemplate() Set MIXVERA_PACKAGE_ROOT to a title package library to run this check
+D:/Mixvera/tests/media/test_media.cpp(173) : failure location
+SKIP   : MediaTest::titlePackageRendersEnvPackage() Set MIXVERA_PACKAGE to a .gtzip to run this compatibility check
+D:/Mixvera/tests/media/test_media.cpp(217) : failure location
+PASS   : MediaTest::titlePackageOverridesElements()
+PASS   : MediaTest::titlePackageLoadsLooseXmlAndFolder()
+PASS   : MediaTest::titlePackageCentersWideVerticalDesign()
+PASS   : MediaTest::titlePackageProviderRenders()
+PASS   : MediaTest::titlePackageCountdownFormatting()
+PASS   : MediaTest::titlePackageClockFormats()
+PASS   : MediaTest::qrEncodesRealMatrix()
+PASS   : MediaTest::titlePackageProviderMapsScoreAndClock()
+PASS   : MediaTest::titlePackagePlaysDataChangeStoryboard()
+PASS   : MediaTest::titleProviderUpdateKeepsAnimationClock()
+PASS   : MediaTest::countdownAndScoreDetails()
+PASS   : MediaTest::subtitleAndTickerFollowPortraitCanvas()
+PASS   : MediaTest::chromaKeyRemovesBackdrop()
+PASS   : MediaTest::compositorChromaKeyShowsLowerLayers()
+PASS   : MediaTest::overlaysCompositeAboveBase()
+PASS   : MediaTest::overlayPipGeometryOpacityAndBorder()
+PASS   : MediaTest::flyAndCubeTransitionsRender()
+PASS   : MediaTest::photosSlideshowAdvances()
+PASS   : MediaTest::imageSequencePlaysFrames()
+PASS   : MediaTest::inputEffectsCropMirrorBorder()
+PASS   : MediaTest::inputEffectsColourCorrection()
+PASS   : MediaTest::recorderWritesPlayableFile()
+PASS   : MediaTest::cleanupTestCase()
+Totals: 27 passed, 1 failed, 2 skipped, 0 blacklisted, 4006ms
+********* Finished testing of MediaTest *********

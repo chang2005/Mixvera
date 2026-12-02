@@ -19,10 +19,29 @@ namespace mixvera::ui {
 
 namespace {
 
-constexpr int kTileWidth = 190;
-constexpr int kTileHeight = 164;
-constexpr int kThumbWidth = 182;
-constexpr int kThumbHeight = 102;
+constexpr int kTileWidth = 208;
+constexpr int kTileHeight = 190;
+constexpr int kThumbWidth = 198;
+constexpr int kThumbHeight = 104;
+
+bool supportsLoop(core::InputKind kind)
+{
+    switch (kind) {
+    case core::InputKind::MediaFile:
+    case core::InputKind::VideoPlaylist:
+    case core::InputKind::Photos:
+    case core::InputKind::ImageSequence:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool loopEnabled(const core::InputDescriptor& input)
+{
+    const auto it = input.params.find("loop");
+    return it == input.params.end() || it->second != "0";
+}
 
 QLabel* dockTitle(const QString& text, QWidget* parent)
 {
@@ -43,6 +62,10 @@ public:
         , id_(QString::fromStdString(input.id))
         , name_(QString::fromStdString(input.name))
         , kind_(kind)
+        , inputKind_(input.kind)
+        , hasAudio_(input.hasAudio)
+        , loop_(loopEnabled(input))
+        , muted_(input.muted)
     {
         setObjectName("inputTile");
         setProperty("selected", false);
@@ -59,7 +82,7 @@ public:
         header_->setFixedHeight(22);
         header_->setContentsMargins(5, 0, 5, 0);
         header_->setText(QStringLiteral("%1  %2").arg(number).arg(
-            header_->fontMetrics().elidedText(name_, Qt::ElideRight, 132)));
+            header_->fontMetrics().elidedText(name_, Qt::ElideRight, 158)));
         layout->addWidget(header_);
 
         thumb_ = new QLabel(this);
@@ -68,27 +91,58 @@ public:
         thumb_->setAlignment(Qt::AlignCenter);
         layout->addWidget(thumb_);
 
+        // Tile footer: Close / Quick Play / Cut / Loop, then the overlay
+        // slots and audio/properties row.
         auto* actions = new QHBoxLayout;
         actions->setContentsMargins(0, 0, 0, 0);
-        actions->setSpacing(3);
-        auto* preview = actionButton(QStringLiteral("PVW"), tr("Set Preview"), 36);
-        auto* cut = actionButton(QStringLiteral("PGM"), tr("Cut to Program"), 36);
-        auto* addToScene = actionButton(QStringLiteral("+"), tr("Add to Current Scene"), 22);
-        auto* properties = actionButton(QStringLiteral("⚙"), tr("Input Properties…"), 22);
-        auto* remove = actionButton(QStringLiteral("×"), tr("Remove Input"), 20);
-        actions->addWidget(preview);
-        actions->addWidget(cut);
-        actions->addWidget(addToScene);
-        actions->addWidget(properties);
+        actions->setSpacing(2);
+        auto* remove = actionButton(QStringLiteral("×"), tr("Remove Input"), 22);
+        auto* quickPlay = actionButton(QStringLiteral("▶"), tr("Quick Play from the start"), 24);
+        auto* cut = actionButton(tr("Cut"), tr("Cut to Program"), 34);
+        loopButton_ = actionButton(tr("Loop"), tr("Loop this input"), 38);
+        loopButton_->setCheckable(true);
+        loopButton_->setChecked(loop_);
+        loopButton_->setVisible(supportsLoop(inputKind_));
         actions->addWidget(remove);
+        actions->addWidget(quickPlay);
+        actions->addWidget(cut);
+        actions->addWidget(loopButton_);
         actions->addStretch(1);
         layout->addLayout(actions);
 
-        connect(preview, &QToolButton::clicked, this,
-            [this] { emit previewRequested(id_); });
+        auto* utility = new QHBoxLayout;
+        utility->setContentsMargins(0, 0, 0, 0);
+        utility->setSpacing(2);
+        for (int layer = 1; layer <= 4; ++layer) {
+            auto* overlay = new QToolButton(this);
+            overlay->setObjectName("tileOverlay");
+            overlay->setText(QString::number(layer));
+            overlay->setToolTip(tr("Assign to overlay %1").arg(layer));
+            overlay->setCursor(Qt::PointingHandCursor);
+            overlay->setCheckable(true);
+            overlay->setFixedSize(22, 20);
+            utility->addWidget(overlay);
+            overlayButtons_.push_back(overlay);
+            connect(overlay, &QToolButton::clicked, this,
+                [this, layer] { emit overlayLayerRequested(id_, layer); });
+        }
+        audioButton_ = actionButton(tr("Audio"), tr("Mute or unmute this input"), 42);
+        audioButton_->setCheckable(true);
+        audioButton_->setChecked(muted_);
+        audioButton_->setEnabled(hasAudio_);
+        utility->addWidget(audioButton_);
+        auto* properties = actionButton(QStringLiteral("⚙"), tr("Input Properties…"), 22);
+        utility->addWidget(properties);
+        utility->addStretch(1);
+        layout->addLayout(utility);
+
+        connect(quickPlay, &QToolButton::clicked, this,
+            [this] { emit quickPlayRequested(id_); });
         connect(cut, &QToolButton::clicked, this, [this] { emit cutRequested(id_); });
-        connect(addToScene, &QToolButton::clicked, this,
-            [this] { emit addToSceneRequested(id_); });
+        connect(loopButton_, &QToolButton::toggled, this,
+            [this](bool checked) { emit loopToggled(id_, checked); });
+        connect(audioButton_, &QToolButton::toggled, this,
+            [this](bool checked) { emit audioToggled(id_, checked); });
         connect(properties, &QToolButton::clicked, this,
             [this] { emit propertiesRequested(id_); });
         connect(remove, &QToolButton::clicked, this, [this] { emit removeRequested(id_); });
@@ -129,11 +183,23 @@ public:
         style()->polish(this);
     }
 
+    void setOverlayMask(int mask)
+    {
+        for (int index = 0; index < static_cast<int>(overlayButtons_.size()); ++index) {
+            overlayButtons_[static_cast<std::size_t>(index)]->setChecked(
+                (mask & (1 << index)) != 0);
+        }
+    }
+
 signals:
     void clicked(const QString& id);
     void previewRequested(const QString& id);
     void cutRequested(const QString& id);
     void addToSceneRequested(const QString& id);
+    void overlayLayerRequested(const QString& id, int layer);
+    void quickPlayRequested(const QString& id);
+    void loopToggled(const QString& id, bool loop);
+    void audioToggled(const QString& id, bool muted);
     void propertiesRequested(const QString& id);
     void removeRequested(const QString& id);
     void contextMenuRequested(const QString& id, const QPoint& globalPos);
@@ -177,8 +243,15 @@ private:
     QString id_;
     QString name_;
     QString kind_;
+    core::InputKind inputKind_ = core::InputKind::Unknown;
+    bool hasAudio_ = false;
+    bool loop_ = true;
+    bool muted_ = false;
     QLabel* header_ = nullptr;
     QLabel* thumb_ = nullptr;
+    QToolButton* loopButton_ = nullptr;
+    QToolButton* audioButton_ = nullptr;
+    std::vector<QToolButton*> overlayButtons_;
     QImage image_;
 };
 
@@ -279,6 +352,21 @@ void InputPanel::setInputs(const std::vector<core::InputDescriptor>& inputs)
     rebuild();
 }
 
+void InputPanel::setOverlays(const std::vector<core::OverlayLayer>& overlays)
+{
+    overlayMasks_.clear();
+    for (const auto& overlay : overlays) {
+        if (overlay.layer < 1 || overlay.layer > 4 || overlay.inputId.empty()) {
+            continue;
+        }
+        overlayMasks_[QString::fromStdString(overlay.inputId)]
+            |= 1 << (overlay.layer - 1);
+    }
+    for (auto* tile : tileOrder_) {
+        tile->setOverlayMask(overlayMasks_.value(tile->id(), 0));
+    }
+}
+
 void InputPanel::rebuild()
 {
     while (QLayoutItem* item = stripLayout_->takeAt(0)) {
@@ -299,6 +387,7 @@ void InputPanel::rebuild()
         }
         tile->setStatus(QString::fromStdString(programId_),
             QString::fromStdString(previewId_));
+        tile->setOverlayMask(overlayMasks_.value(id, 0));
         stripLayout_->addWidget(tile);
         tiles_.insert(id, tile);
         tileOrder_.push_back(tile);
@@ -312,6 +401,12 @@ void InputPanel::rebuild()
         connect(tile, &InputTile::cutRequested, this, &InputPanel::cutRequested);
         connect(tile, &InputTile::addToSceneRequested, this,
             &InputPanel::addToSceneRequested);
+        connect(tile, &InputTile::overlayLayerRequested, this,
+            &InputPanel::overlayAssignRequested);
+        connect(tile, &InputTile::quickPlayRequested, this,
+            &InputPanel::quickPlayRequested);
+        connect(tile, &InputTile::loopToggled, this, &InputPanel::loopToggleRequested);
+        connect(tile, &InputTile::audioToggled, this, &InputPanel::audioToggleRequested);
         connect(tile, &InputTile::propertiesRequested, this,
             &InputPanel::propertiesRequested);
         connect(tile, &InputTile::removeRequested, this, &InputPanel::removeRequested);
@@ -367,13 +462,24 @@ bool InputPanel::matchesFilter(const core::InputDescriptor& input) const
     case Filter::Capture:
         return input.kind == core::InputKind::ScreenCapture
             || input.kind == core::InputKind::WindowCapture
-            || input.kind == core::InputKind::Camera;
+            || input.kind == core::InputKind::Camera
+            || input.kind == core::InputKind::Ndi
+            || input.kind == core::InputKind::Stream
+            || input.kind == core::InputKind::Browser
+            || input.kind == core::InputKind::VirtualSet;
     case Filter::Media:
         return input.kind == core::InputKind::Image
             || input.kind == core::InputKind::MediaFile
+            || input.kind == core::InputKind::Photos
+            || input.kind == core::InputKind::ImageSequence
+            || input.kind == core::InputKind::VideoPlaylist
+            || input.kind == core::InputKind::VideoDelay
             || input.kind == core::InputKind::Title
             || input.kind == core::InputKind::Color
-            || input.kind == core::InputKind::TestPattern;
+            || input.kind == core::InputKind::TestPattern
+            || input.kind == core::InputKind::Dvd
+            || input.kind == core::InputKind::PowerPoint
+            || input.kind == core::InputKind::Replay;
     }
     return true;
 }
@@ -623,6 +729,20 @@ QString InputPanel::kindLabel(core::InputKind kind)
         return tr("Title");
     case core::InputKind::Color:
         return tr("Colour");
+    case core::InputKind::Ndi:
+        return tr("NDI");
+    case core::InputKind::Stream:
+        return tr("Stream / SRT");
+    case core::InputKind::Dvd:
+        return tr("DVD");
+    case core::InputKind::PowerPoint:
+        return tr("PowerPoint");
+    case core::InputKind::VirtualSet:
+        return tr("Virtual Set");
+    case core::InputKind::Browser:
+        return tr("Web Browser");
+    case core::InputKind::Replay:
+        return tr("Instant Replay");
     default:
         return tr("Input");
     }

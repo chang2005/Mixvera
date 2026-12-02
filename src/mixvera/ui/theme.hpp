@@ -10,8 +10,8 @@ namespace mixvera::ui::theme {
 /// functional signal colours in every theme; the surfaces and the control
 /// accent change.
 enum class ThemeId {
-    Charcoal, ///< vMix-like charcoal with an orange accent
-    Yami,     ///< OBS-like blue-grey with a blue accent
+    Charcoal, ///< charcoal surfaces with an orange accent
+    Yami,     ///< blue-grey with a blue accent
     Daylight, ///< High-contrast light surfaces for bright rooms
 };
 

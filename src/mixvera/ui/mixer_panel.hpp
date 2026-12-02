@@ -14,7 +14,7 @@ class QWidget;
 
 namespace mixvera::ui {
 
-/// vMix / OBS style audio mixer dock: vertical channel strips with a fader,
+/// Broadcast style audio mixer dock: vertical channel strips with a fader,
 /// mute and solo per channel, plus a master level meter. The master meter is
 /// driven by a real capture device; per-channel metering arrives with the
 /// audio mixing engine.

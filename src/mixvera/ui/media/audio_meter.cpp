@@ -25,13 +25,21 @@ AudioMeter::~AudioMeter()
     stop();
 }
 
-bool AudioMeter::start()
+bool AudioMeter::start(const QString& deviceId)
 {
     if (source_) {
-        return true;
+        stop();
     }
 
-    const QAudioDevice device = QMediaDevices::defaultAudioInput();
+    QAudioDevice device = QMediaDevices::defaultAudioInput();
+    if (!deviceId.isEmpty()) {
+        for (const QAudioDevice& candidate : QMediaDevices::audioInputs()) {
+            if (QString::fromUtf8(candidate.id()) == deviceId) {
+                device = candidate;
+                break;
+            }
+        }
+    }
     if (device.isNull()) {
         lastError_ = tr("No audio input device");
         return false;

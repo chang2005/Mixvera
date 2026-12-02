@@ -139,6 +139,19 @@ QPushButton#topButton:hover {
     background: {{hover}};
     border-color: {{borderStrong}};
 }
+QPushButton[topQuick="true"] {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    padding: 3px 7px;
+    color: {{textSecondary}};
+    font-size: 11px;
+}
+QPushButton[topQuick="true"]:hover {
+    background: {{surfaceAlt}};
+    border-color: {{border}};
+    color: {{textStrong}};
+}
 QLabel#pill {
     background: {{surfaceAlt}};
     border: 1px solid {{border}};
@@ -203,6 +216,37 @@ QListWidget#sceneList::item:selected, QListWidget#sourceList::item:selected {
 }
 QListWidget#sceneList::item:hover, QListWidget#sourceList::item:hover {
     background: {{surfaceAlt}};
+}
+
+QTableWidget {
+    background: {{field}};
+    alternate-background-color: {{surfaceAlt}};
+    color: {{text}};
+    border: 1px solid {{border}};
+    border-radius: 2px;
+    gridline-color: {{border}};
+    outline: 0;
+    selection-background-color: {{selection}};
+    selection-color: {{textStrong}};
+}
+QTableWidget::item {
+    padding: 6px 8px;
+    border: none;
+}
+QTableWidget::item:selected {
+    background: {{selection}};
+    color: {{textStrong}};
+}
+QHeaderView::section {
+    background: {{surface}};
+    color: {{textSecondary}};
+    border: none;
+    border-bottom: 1px solid {{border}};
+    padding: 6px 8px;
+}
+QTableCornerButton::section {
+    background: {{surface}};
+    border: none;
 }
 
 QPushButton {
@@ -274,6 +318,36 @@ QPushButton#transitionType:checked {
     border-color: {{accentHover}};
     color: {{onAccent}};
     font-weight: 700;
+}
+QPushButton#transitionType[compact="true"] {
+    font-size: 9px;
+    padding: 2px 4px;
+    min-height: 22px;
+}
+QPushButton#quickPlayButton {
+    background: {{raised}};
+    border: 1px solid {{borderStrong}};
+    border-radius: 2px;
+    color: {{textStrong}};
+    font-weight: 600;
+}
+QPushButton#quickPlayButton:hover {
+    background: {{hover}};
+    border-color: {{borderHover}};
+}
+QPushButton#transitionSlot {
+    background: {{surfaceAlt}};
+    border: 1px solid {{border}};
+    border-radius: 2px;
+    color: {{textSoft}};
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0;
+}
+QPushButton#transitionSlot:hover {
+    background: {{accentSoft}};
+    border-color: {{accent}};
+    color: {{accentHover}};
 }
 QPushButton#recordButton {
     background: {{surfaceAlt}};
@@ -487,6 +561,26 @@ QSlider#tbar::handle:vertical {
     margin: 0 -7px;
     border-radius: 2px;
 }
+QSlider#tbar::groove:horizontal {
+    height: 12px;
+    background: {{fieldDeep}};
+    border: 1px solid {{borderStrong}};
+    border-radius: 2px;
+}
+QSlider#tbar::sub-page:horizontal {
+    background: {{accent}};
+    border-radius: 2px;
+}
+QSlider#tbar::add-page:horizontal {
+    background: {{fieldDeep}};
+}
+QSlider#tbar::handle:horizontal {
+    background: {{textStrong}};
+    border: 1px solid {{accentHover}};
+    width: 22px;
+    margin: -7px 0;
+    border-radius: 2px;
+}
 
 QScrollBar:vertical {
     background: {{field}};
@@ -685,6 +779,33 @@ QToolButton#tileAction:hover {
     border-color: {{accent}};
     color: {{textStrong}};
 }
+QToolButton#tileAction:checked {
+    background: {{dangerDark}};
+    border-color: {{danger}};
+    color: {{onDanger}};
+}
+QToolButton#tileAction:disabled {
+    color: {{textDim}};
+    background: {{disabled}};
+}
+QToolButton#tileOverlay {
+    background: {{surfaceAlt}};
+    border: 1px solid {{border}};
+    border-radius: 2px;
+    color: {{textSoft}};
+    font-size: 9px;
+    font-weight: 700;
+    padding: 0;
+}
+QToolButton#tileOverlay:hover {
+    background: {{hover}};
+    border-color: {{borderHover}};
+}
+QToolButton#tileOverlay:checked {
+    background: {{accent}};
+    border-color: {{accentHover}};
+    color: {{onAccent}};
+}
 QLabel#inputEmpty {
     color: {{textDim}};
     font-size: 11px;
@@ -851,7 +972,7 @@ QListWidget#settingsNav {
     padding: 4px;
 }
 QListWidget#settingsNav::item {
-    padding: 9px 12px;
+    padding: 7px 12px;
     border-radius: 3px;
     color: {{textSecondary}};
 }
@@ -942,9 +1063,129 @@ QLabel#shortcutKey {
     color: {{textSecondary}};
     font-size: 10px;
 }
+QPushButton#settingsImport, QPushButton#settingsExport, QPushButton#settingsDefaults {
+    background: {{surfaceAlt}};
+    border: 1px solid {{border}};
+    border-radius: 2px;
+    padding: 5px 12px;
+    color: {{textSecondary}};
+}
+QPushButton#settingsImport:hover, QPushButton#settingsExport:hover,
+QPushButton#settingsDefaults:hover {
+    background: {{hover}};
+    border-color: {{borderStrong}};
+    color: {{textStrong}};
+}
+QLabel#settingsStatus {
+    color: {{success}};
+    font-size: 10px;
+}
+QLabel#settingsPlaceholder {
+    color: {{warning}};
+    font-size: 12px;
+    font-weight: 700;
+}
+QCheckBox#settingsAdvanced {
+    color: {{textSecondary}};
+    spacing: 6px;
+}
 QFrame#settingsFooter {
     background: {{surface}};
     border-top: 1px solid {{border}};
+}
+
+QListWidget#inputCategoryList {
+    background: {{surface}};
+    border: 1px solid {{border}};
+    border-radius: 3px;
+    outline: 0;
+    padding: 4px;
+}
+QListWidget#inputCategoryList::item {
+    padding: 4px 8px;
+    border-radius: 3px;
+    color: {{textSecondary}};
+}
+QListWidget#inputCategoryList::item:hover {
+    background: {{hover}};
+}
+QListWidget#inputCategoryList::item:selected {
+    background: {{selection}};
+    color: {{textStrong}};
+    border-left: 2px solid {{accent}};
+}
+QLabel#inputPageHint {
+    color: {{textMuted}};
+    font-size: 11px;
+}
+QStackedWidget#inputPages {
+    background: {{surface}};
+    border: 1px solid {{border}};
+    border-radius: 3px;
+}
+QTabWidget#inputDetailsTabs::pane {
+    background: {{surface}};
+    border: 1px solid {{border}};
+    border-radius: 3px;
+    top: -1px;
+}
+QTabWidget#inputDetailsTabs QTabBar::tab {
+    background: {{surfaceAlt}};
+    border: 1px solid {{border}};
+    border-bottom: none;
+    border-top-left-radius: 3px;
+    border-top-right-radius: 3px;
+    color: {{textMuted}};
+    padding: 5px 14px;
+    margin-right: 2px;
+}
+QTabWidget#inputDetailsTabs QTabBar::tab:selected {
+    background: {{surface}};
+    color: {{textStrong}};
+}
+QTabWidget#inputDetailsTabs QTabBar::tab:disabled {
+    color: {{textMuted}};
+}
+QLabel#inputUnsupported {
+    color: {{warning}};
+    font-size: 13px;
+    font-weight: 700;
+}
+QLabel#inputUnsupportedReason {
+    color: {{textMuted}};
+    font-size: 11px;
+}
+QListWidget#inputRecentList {
+    background: {{field}};
+    border: 1px solid {{border}};
+    border-radius: 3px;
+    outline: 0;
+}
+QListWidget#inputRecentList::item {
+    padding: 4px 8px;
+    color: {{textSecondary}};
+}
+QListWidget#inputRecentList::item:hover {
+    background: {{hover}};
+}
+QListWidget#inputRecentList::item:selected {
+    background: {{selection}};
+    color: {{textStrong}};
+}
+QPushButton#inputClear {
+    background: {{surfaceAlt}};
+    border: 1px solid {{border}};
+    border-radius: 2px;
+    padding: 5px 14px;
+    color: {{textSecondary}};
+}
+QPushButton#inputClear:hover {
+    background: {{hover}};
+    border-color: {{borderStrong}};
+    color: {{textStrong}};
+}
+QSpinBox#inputCountSpin {
+    max-width: 68px;
 }
 )QSS";
 

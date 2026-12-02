@@ -10,6 +10,12 @@ class QProcess;
 
 namespace mixvera::ui {
 
+struct RecordingOptions {
+    int bitrateKbps = 6000;
+    bool fragmented = false; ///< fragmented MP4 survives an unclean shutdown
+    QString container = "mp4"; ///< "mp4" or "mkv"
+};
+
 /// Streams composed canvas frames into ffmpeg: H.264 recording and RTMP push.
 /// ffmpeg is the only external dependency and is looked up on PATH.
 class Recorder final : public QObject {
@@ -23,6 +29,8 @@ public:
     static bool available();
 
     bool startRecording(const QString& path, QSize size, int fps, QString* error);
+    bool startRecording(const QString& path, QSize size, int fps,
+        const RecordingOptions& options, QString* error);
     void stopRecording();
     bool recording() const { return recordProcess_ != nullptr; }
     QString recordingPath() const { return recordingPath_; }

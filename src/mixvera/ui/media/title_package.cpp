@@ -884,7 +884,7 @@ QFont textFont(const NodeData& node, const QString& text, qreal pixelSize)
         family = wide ? QStringLiteral("Microsoft YaHei UI") : QStringLiteral("Bahnschrift");
     }
     QStringList families{ family };
-    // GT packages reference vMix/Designer fonts that may not be installed.
+    // Packages reference designer fonts that may not be installed.
     // Keep the authored face first, then a metric-sensible substitute and CJK
     // fallbacks so Chinese titles never render as boxes.
     const QString lower = family.toLower();
@@ -953,7 +953,7 @@ QString padded(int value, int width)
 
 /// Evaluates the .NET custom date/time format subset GT titles use, including
 /// 12-hour clocks, tt AM/PM designators, quoted/escaped literals and short or
-/// long date fields. vMix writes these formats with .NET semantics, so Qt's
+/// long date fields. These formats use .NET semantics, so Qt's
 /// own format letters cannot be used directly (Qt has no "t" designator).
 QString netClockFormat(const QString& format, const ClockParts& parts)
 {
@@ -1079,7 +1079,7 @@ QString timerText(const QString& value, const qint64* countdownMilliseconds,
         const auto match = matches.next();
         QString format = match.captured(1).trimmed();
         if (format.contains(QLatin1Char('|'))) {
-            // vMix lists alternative clock formats separated by |; the final
+            // Alternative clock formats are separated by |; the final
             // segment is the one used while a countdown is running.
             format = format.section(QLatin1Char('|'), -1).trimmed();
         }
@@ -1669,8 +1669,8 @@ TitlePackage TitlePackage::load(const QString& path, QString* error)
             }
         }
     } else {
-        // SinSam also imports loose GT composition XML (.xaml / .sinsamtitle)
-        // and designers often keep an unzipped .gtzip folder. Both use the same
+        // Loose GT composition XML (.xaml) and unzipped .gtzip folders are
+        // also supported. Both use the same
         // document.xml grammar and resolve images beside the document.
         const QString documentPath = info.isDir()
             ? QDir(path).filePath(QStringLiteral("document.xml"))

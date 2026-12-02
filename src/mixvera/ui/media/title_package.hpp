@@ -12,7 +12,7 @@
 
 namespace mixvera::ui {
 
-/// One editable object inside a vMix / SinSam GT title package.
+/// One editable object inside a GT title package.
 struct TitleElementInfo {
     QString name;
     QString type;   ///< text, image, colour, ticker, qr
@@ -39,8 +39,8 @@ inline QString imageKey(const QString& element)
 }
 } // namespace title_params
 
-/// Read-only model of a .gtzip / .sinsamtitle package, an unzipped package
-/// folder, or loose GT composition XML (.xaml). Loading parses the document
+/// Read-only model of a .gtzip package, an unzipped package folder, or
+/// loose GT composition XML (.xaml). Loading parses the document
 /// once; frame() then rasterizes it for any canvas size.
 class TitlePackage {
 public:
@@ -59,7 +59,7 @@ public:
     /// element name; animationSeconds is measured from the entrance start and
     /// tickerSeconds drives ticker elements. A non-negative dataChangeSeconds
     /// plays the package's DataChangeIn storyboard instead of the entrance
-    /// storyboard, which is how vMix animates a title preset change.
+    /// storyboard, which is how a title preset change is animated.
     QImage render(QSize canvas,
         const QHash<QString, QString>& textOverrides = {},
         const QHash<QString, QColor>& colourOverrides = {},

@@ -6,20 +6,33 @@
 #include "mixvera/services/switcher_service.hpp"
 #include "mixvera/services/transition_service.hpp"
 #include "mixvera/ui/add_input_dialog.hpp"
+#include "mixvera/ui/alert_overlay.hpp"
+#include "mixvera/ui/app_settings.hpp"
 #include "mixvera/ui/input_panel.hpp"
 #include "mixvera/ui/media/audio_meter.hpp"
+#include "mixvera/ui/media/audio_monitor.hpp"
 #include "mixvera/ui/media/chroma_key.hpp"
 #include "mixvera/ui/media/compositor.hpp"
 #include "mixvera/ui/media/recorder.hpp"
+#include "mixvera/ui/media/replay_buffer.hpp"
 #include "mixvera/ui/media/title_package.hpp"
 #include "mixvera/ui/mixer_panel.hpp"
+#include "mixvera/ui/multicorder_dialog.hpp"
+#include "mixvera/ui/multiview_window.hpp"
+#include "mixvera/ui/overlay_settings_dialog.hpp"
+#include "mixvera/ui/playlist_dialog.hpp"
+#include "mixvera/ui/program_output_window.hpp"
+#include "mixvera/ui/recording_info_dialog.hpp"
 #include "mixvera/ui/scene_panel.hpp"
+#include "mixvera/ui/script_runner.hpp"
 #include "mixvera/ui/settings_dialog.hpp"
 #include "mixvera/ui/stage_view.hpp"
 #include "mixvera/ui/status_bar.hpp"
+#include "mixvera/ui/tally_service.hpp"
 #include "mixvera/ui/theme.hpp"
 #include "mixvera/ui/title_element_dialog.hpp"
 #include "mixvera/ui/transition_bar.hpp"
+#include "mixvera/ui/web_controller.hpp"
 
 #include <QAction>
 #include <QActionGroup>
@@ -32,8 +45,10 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QJsonArray>
 #include <QLineEdit>
 #include <QLabel>
 #include <QLocale>
@@ -41,11 +56,14 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QScreen>
 #include <QSettings>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStandardPaths>
+#include <QUrl>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTimer>
@@ -54,6 +72,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <utility>
 
 namespace mixvera::ui {
@@ -80,12 +99,34 @@ QString kindPrefix(core::InputKind kind)
         return QStringLiteral("image");
     case core::InputKind::MediaFile:
         return QStringLiteral("media");
+    case core::InputKind::Photos:
+        return QStringLiteral("photos");
+    case core::InputKind::ImageSequence:
+        return QStringLiteral("sequence");
+    case core::InputKind::VideoPlaylist:
+        return QStringLiteral("playlist");
+    case core::InputKind::VideoDelay:
+        return QStringLiteral("delay");
     case core::InputKind::Title:
         return QStringLiteral("title");
     case core::InputKind::Color:
         return QStringLiteral("colour");
     case core::InputKind::TestPattern:
         return QStringLiteral("pattern");
+    case core::InputKind::Ndi:
+        return QStringLiteral("ndi");
+    case core::InputKind::Stream:
+        return QStringLiteral("stream");
+    case core::InputKind::Dvd:
+        return QStringLiteral("dvd");
+    case core::InputKind::PowerPoint:
+        return QStringLiteral("powerpoint");
+    case core::InputKind::VirtualSet:
+        return QStringLiteral("virtualset");
+    case core::InputKind::Browser:
+        return QStringLiteral("browser");
+    case core::InputKind::Replay:
+        return QStringLiteral("replay");
     default:
         return QStringLiteral("input");
     }
@@ -101,6 +142,32 @@ void setLivePill(QLabel* pill, bool live)
     pill->style()->polish(pill);
 }
 
+/// Merges an optional stream key into the configured destination. SRT/RIST
+/// carry the key as `streamid`, RTMP-style URLs as the last path segment.
+QString composeStreamUrl(QString url, const QString& key)
+{
+    if (key.isEmpty() || url.endsWith(key)) {
+        return url;
+    }
+    const QString scheme = QUrl(url).scheme().toLower();
+    if (scheme == "srt" || scheme == "rist") {
+        if (!url.contains(QLatin1String("streamid="))) {
+            url += url.contains('?') ? '&' : '?';
+            url += QStringLiteral("streamid=")
+                + QString::fromUtf8(QUrl::toPercentEncoding(key));
+        }
+        return url;
+    }
+    if (scheme == "udp" || scheme == "rtp") {
+        return url;
+    }
+    if (!url.endsWith('/')) {
+        url += '/';
+    }
+    url += key;
+    return url;
+}
+
 } // namespace
 
 struct MainWindow::Impl {
@@ -113,6 +180,26 @@ struct MainWindow::Impl {
     std::unique_ptr<Compositor> compositor;
     Recorder* recorder = nullptr;
     AudioMeter* meter = nullptr;
+    std::unique_ptr<AudioMonitor> audioMonitor;
+    std::unique_ptr<WebController> webController;
+    std::unique_ptr<TallyService> tally;
+    std::unique_ptr<ScriptRunner> script;
+    AlertOverlay alert;
+    AppSettings settings;
+    QString appliedDecoder;
+
+    MultiCorderDialog* multiCorderDialog = nullptr;
+    QPushButton* multiCorderButton = nullptr;
+    std::map<std::string, std::unique_ptr<Recorder>> multiCorders;
+    QString multiCorderFolder;
+    std::string lastProgramId;
+    std::string lastPreviewId;
+    QString lastTallyProgram;
+    QString lastTallyPreview;
+    bool activatorRunning = false;
+
+    QImage cachedPreview;
+    int previewCounter = 0;
 
     StageView* program = nullptr;
     StageView* preview = nullptr;
@@ -132,6 +219,13 @@ struct MainWindow::Impl {
     QLabel* streamPill = nullptr;
     QPushButton* recordButton = nullptr;
     QPushButton* streamButton = nullptr;
+    QPushButton* playlistButton = nullptr;
+    QPushButton* externalButton = nullptr;
+    ProgramOutputWindow* outputWindow = nullptr;
+    MultiviewWindow* multiviewWindow = nullptr;
+    QAction* externalAction = nullptr;
+    QAction* multiviewAction = nullptr;
+    std::map<std::string, QImage> thumbnails;
     QPushButton* overlayButtons[4] = {nullptr, nullptr, nullptr, nullptr};
     QCheckBox* previewOverlaysToggle = nullptr;
     bool previewOverlays = false;
@@ -144,6 +238,11 @@ struct MainWindow::Impl {
     QElapsedTimer autoClock;
     QElapsedTimer recordClock;
     QElapsedTimer streamClock;
+    QElapsedTimer playlistClock;
+    QElapsedTimer overlayClocks[4];
+
+    bool playlistRunning = false;
+    int playlistIndex = -1;
 
     bool autoRunning = false;
     float position = 0.0F;
@@ -152,16 +251,19 @@ struct MainWindow::Impl {
 
     std::string selectedSceneId;
     std::string selectedSourceId;
-    QString projectPath;
+    QString presetPath;
     QString recordingFile;
+    bool modified = false;
+    QMenu* recentMenu = nullptr;
+    std::vector<ShortcutBinding> shortcuts;
+    std::map<QString, QAction*> shortcutActions;
 };
 
 MainWindow::MainWindow(bool restoreSession, QWidget* parent)
     : QMainWindow(parent)
     , impl_(std::make_unique<Impl>())
 {
-    setWindowTitle(tr("Mixvera %1 — Live Production Switcher")
-            .arg(QCoreApplication::applicationVersion()));
+    updateWindowTitle();
     resize(1600, 960);
     setMinimumSize(1280, 760);
 
@@ -181,19 +283,37 @@ MainWindow::MainWindow(bool restoreSession, QWidget* parent)
     impl_->compositor = std::make_unique<Compositor>();
     impl_->recorder = new Recorder(this);
     impl_->meter = new AudioMeter(this);
+    impl_->audioMonitor = std::make_unique<AudioMonitor>(this);
+    impl_->webController = std::make_unique<WebController>(this);
+    impl_->tally = std::make_unique<TallyService>(this);
+    impl_->script = std::make_unique<ScriptRunner>(this);
+    impl_->script->setHandler([this](const QString& action, const QString& input,
+                                  const QString& text, int number) {
+        return performCommand(action, input, text, number);
+    });
+    impl_->webController->setCallbacks([this] { return webStatus(); },
+        [this](const QString& action, const QString& input, const QString& text, int number) {
+            return performCommand(action, input, text, number);
+        });
+    programReplayBuffer().setEnabled(true);
 
     buildLayout();
     buildMenus();
     connectSignals();
+    loadShortcutSettings();
 
     core::Project project = core::makeDefaultProject();
     if (restoreSession) {
         core::Project saved;
-        if (core::loadProjectFile(saved, projectPath().toStdString())) {
+        if (core::loadProjectFile(saved, sessionPath().toStdString())) {
             project = saved;
         }
     }
     applyProject(project);
+    impl_->settings = AppSettings::load();
+    impl_->appliedDecoder = impl_->settings.decoderHwAccel;
+    applyAppSettings();
+    updateWindowTitle();
 
     impl_->tickTimer = new QTimer(this);
     impl_->tickTimer->setTimerType(Qt::PreciseTimer);
@@ -213,12 +333,6 @@ MainWindow::MainWindow(bool restoreSession, QWidget* parent)
     impl_->persistTimer->setInterval(300);
     connect(impl_->persistTimer, &QTimer::timeout, this, &MainWindow::persistProject);
 
-    if (impl_->meter->start()) {
-        impl_->mixer->setAudioDeviceStatus(
-            tr("LIVE · %1").arg(impl_->meter->deviceName()), true);
-    } else {
-        impl_->mixer->setAudioDeviceStatus(tr("NO AUDIO INPUT"), false);
-    }
     refreshStatus();
 }
 
@@ -230,14 +344,21 @@ bool MainWindow::loadProject(const QString& path)
     if (!core::loadProjectFile(project, path.toStdString())) {
         return false;
     }
-    impl_->projectPath = path;
+    impl_->presetPath = path;
+    impl_->modified = false;
     applyProject(project);
+    updateWindowTitle();
     return true;
 }
 
 void MainWindow::setMixerVisible(bool visible)
 {
     impl_->mixerToggle->setChecked(visible);
+}
+
+std::vector<ShortcutBinding> MainWindow::shortcutBindings() const
+{
+    return impl_->shortcuts;
 }
 
 void MainWindow::buildLayout()
@@ -250,13 +371,13 @@ void MainWindow::buildLayout()
 
     auto* top = new QFrame(root);
     top->setObjectName("topBar");
-    top->setFixedHeight(52);
+    top->setFixedHeight(44);
     auto* topLayout = new QHBoxLayout(top);
-    topLayout->setContentsMargins(10, 6, 10, 6);
-    topLayout->setSpacing(8);
+    topLayout->setContentsMargins(10, 5, 10, 5);
+    topLayout->setSpacing(7);
 
     auto* mark = makeLabel("M", "brandMark", top);
-    mark->setFixedSize(32, 32);
+    mark->setFixedSize(30, 30);
     mark->setAlignment(Qt::AlignCenter);
     topLayout->addWidget(mark);
 
@@ -266,8 +387,43 @@ void MainWindow::buildLayout()
     titles->addWidget(makeLabel(tr("LIVE PRODUCTION SWITCHER"), "brandSubtitle", top));
     topLayout->addLayout(titles);
 
+    // Preset actions live on the title bar. Look the actions up when
+    // clicked because the menus are built after this layout.
+    const auto addQuick = [this, top, topLayout](const QString& text, const QString& name,
+                              const QString& actionId) {
+        auto* button = new QPushButton(text, top);
+        button->setObjectName(name);
+        button->setProperty("topQuick", true);
+        button->setCursor(Qt::PointingHandCursor);
+        topLayout->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, actionId] {
+            const auto it = impl_->shortcutActions.find(actionId);
+            if (it != impl_->shortcutActions.end()) {
+                it->second->trigger();
+            }
+        });
+    };
+    addQuick(tr("New"), "topQuickNew", "project.new");
+    addQuick(tr("Open"), "topQuickOpen", "project.open");
+    addQuick(tr("Save As"), "topQuickSaveAs", "project.saveAs");
+    auto* last = new QPushButton(tr("Last"), top);
+    last->setObjectName("topQuickLast");
+    last->setProperty("topQuick", true);
+    last->setCursor(Qt::PointingHandCursor);
+    topLayout->addWidget(last);
+    connect(last, &QPushButton::clicked, this, [this] {
+        const QString path = QSettings().value("presets/last").toString();
+        if (path.isEmpty() || !QFileInfo::exists(path)) {
+            statusBar()->showMessage(tr("No previous preset is available."), 3000);
+            return;
+        }
+        if (maybeSavePreset()) {
+            openProjectFile(path);
+        }
+    });
+
     impl_->projectLabel = makeLabel("", "projectName", top);
-    topLayout->addSpacing(10);
+    topLayout->addSpacing(6);
     topLayout->addWidget(impl_->projectLabel);
     topLayout->addStretch();
 
@@ -293,7 +449,7 @@ void MainWindow::buildLayout()
     fullscreen->setObjectName("topButton");
     topLayout->addWidget(settings);
     topLayout->addWidget(fullscreen);
-    topLayout->addSpacing(8);
+    topLayout->addSpacing(6);
 
     impl_->recPill = makeLabel(tr("REC 00:00"), "pillRec", top);
     impl_->streamPill = makeLabel(tr("STREAM 00:00"), "pillStream", top);
@@ -316,7 +472,7 @@ void MainWindow::buildLayout()
     auto* monitors = new QHBoxLayout;
     monitors->setSpacing(6);
 
-    // vMix places preview on the left (orange) and program on the right
+    // Preview sits on the left (orange) and program on the right
     // (green), with the transition cluster between them.
     auto* previewFrame = new QFrame(center);
     previewFrame->setObjectName("monitorFrame");
@@ -324,6 +480,7 @@ void MainWindow::buildLayout()
     auto* previewLayout = new QVBoxLayout(previewFrame);
     previewLayout->setContentsMargins(1, 1, 1, 1);
     impl_->preview = new StageView(StageView::Role::Preview, previewFrame);
+    impl_->preview->setObjectName("previewStage");
     previewLayout->addWidget(impl_->preview);
 
     impl_->transitionBar = new TransitionBar(center);
@@ -334,6 +491,7 @@ void MainWindow::buildLayout()
     auto* programLayout = new QVBoxLayout(programFrame);
     programLayout->setContentsMargins(1, 1, 1, 1);
     impl_->program = new StageView(StageView::Role::Program, programFrame);
+    impl_->program->setObjectName("programStage");
     programLayout->addWidget(impl_->program);
 
     monitors->addWidget(previewFrame, 1);
@@ -357,15 +515,15 @@ void MainWindow::buildLayout()
     layout->addWidget(impl_->workspace, 1);
 
     impl_->inputsPanel = new InputPanel(root);
-    impl_->inputsPanel->setFixedHeight(212);
+    impl_->inputsPanel->setFixedHeight(246);
     layout->addWidget(impl_->inputsPanel);
 
     auto* footer = new QFrame(root);
     footer->setObjectName("footerBar");
-    footer->setFixedHeight(54);
+    footer->setFixedHeight(58);
     auto* footerLayout = new QHBoxLayout(footer);
-    footerLayout->setContentsMargins(10, 7, 10, 7);
-    footerLayout->setSpacing(8);
+    footerLayout->setContentsMargins(10, 8, 10, 8);
+    footerLayout->setSpacing(7);
 
     auto* addInput = new QPushButton(QStringLiteral("+ ") + tr("Add Input"), footer);
     addInput->setObjectName("footerButton");
@@ -379,11 +537,39 @@ void MainWindow::buildLayout()
     impl_->recordButton->setToolTip(tr("Start / stop recording to disk (Ctrl+R)"));
     footerLayout->addWidget(impl_->recordButton);
 
+    impl_->externalButton = new QPushButton(tr("External"), footer);
+    impl_->externalButton->setObjectName("externalButton");
+    impl_->externalButton->setCheckable(true);
+    impl_->externalButton->setToolTip(
+        tr("Open or close a fullscreen program feed on another display (Ctrl+E)"));
+    impl_->externalButton->setCursor(Qt::PointingHandCursor);
+    footerLayout->addWidget(impl_->externalButton);
+
     impl_->streamButton = new QPushButton(tr("Stream"), footer);
     impl_->streamButton->setObjectName("streamButton");
     impl_->streamButton->setCheckable(true);
     impl_->streamButton->setToolTip(tr("Start / stop the RTMP push"));
     footerLayout->addWidget(impl_->streamButton);
+
+    auto* multiCorder = new QPushButton(tr("MultiCorder"), footer);
+    multiCorder->setObjectName("multiCorderButton");
+    multiCorder->setToolTip(tr("Record several inputs to separate files at once"));
+    multiCorder->setCursor(Qt::PointingHandCursor);
+    footerLayout->addWidget(multiCorder);
+    impl_->multiCorderButton = multiCorder;
+    connect(multiCorder, &QPushButton::clicked, this, &MainWindow::openMultiCorder);
+
+    impl_->playlistButton = new QPushButton(tr("PlayList"), footer);
+    impl_->playlistButton->setObjectName("playlistButton");
+    impl_->playlistButton->setToolTip(tr("Edit and run the input playlist"));
+    impl_->playlistButton->setCursor(Qt::PointingHandCursor);
+    footerLayout->addWidget(impl_->playlistButton);
+
+    auto* overlaySettings = new QPushButton(tr("Overlay"), footer);
+    overlaySettings->setObjectName("overlaySettingsButton");
+    overlaySettings->setToolTip(tr("Configure the four downstream overlay layers"));
+    overlaySettings->setCursor(Qt::PointingHandCursor);
+    footerLayout->addWidget(overlaySettings);
 
     auto* snapshot = new QPushButton(tr("Snapshot"), footer);
     snapshot->setObjectName("snapshotButton");
@@ -393,7 +579,7 @@ void MainWindow::buildLayout()
 
     footerLayout->addSpacing(8);
     footerLayout->addWidget(makeLabel(tr("OVERLAY"), "footerHint", footer));
-    // Four downstream overlay channels, laid out like the vMix overlay row:
+    // Four downstream overlay channels, laid out like a broadcast overlay row:
     // 1 is the lowest layer, 4 sits on top. A right-click picks the input.
     for (int layer = 1; layer <= 4; ++layer) {
         auto* button = new QPushButton(QString::number(layer), footer);
@@ -430,6 +616,15 @@ void MainWindow::buildLayout()
     setStatusBar(impl_->status);
 
     connect(addInput, &QPushButton::clicked, this, &MainWindow::onAddInput);
+    connect(impl_->playlistButton, &QPushButton::clicked, this, &MainWindow::onPlaylist);
+    connect(impl_->externalButton, &QPushButton::clicked, this,
+        &MainWindow::toggleExternalOutput);
+    connect(multiCorder, &QPushButton::clicked, this, [this] {
+        if (impl_->multiviewAction) {
+            impl_->multiviewAction->setChecked(!impl_->multiviewAction->isChecked());
+        }
+    });
+    connect(overlaySettings, &QPushButton::clicked, this, &MainWindow::onOverlaySettings);
     connect(snapshot, &QPushButton::clicked, this, &MainWindow::onSnapshot);
     connect(settings, &QPushButton::clicked, this, &MainWindow::onSettings);
     connect(impl_->previewOverlaysToggle, &QCheckBox::toggled, this,
@@ -476,38 +671,52 @@ void MainWindow::buildLayout()
 void MainWindow::buildMenus()
 {
     auto* file = menuBar()->addMenu(tr("&File"));
-    file->addAction(tr("&New Project"), QKeySequence::New, this, [this] {
-        applyProject(core::makeDefaultProject());
-        persistProject();
-    });
-    file->addAction(tr("&Open Project…"), QKeySequence::Open, this, [this] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Open Project"),
-            QFileInfo(projectPath()).absolutePath(), tr("Mixvera Project (*.json)"));
-        if (path.isEmpty()) {
+    addShortcutAction(file, "project.new", tr("&New Project"), tr("New project"),
+        QKeySequence::New, [this] {
+            if (!maybeSavePreset()) {
+                return;
+            }
+            applyProject(core::makeDefaultProject());
+            impl_->presetPath.clear();
+            impl_->modified = false;
+            writeSession();
+            updateWindowTitle();
+        });
+    addShortcutAction(file, "project.open", tr("&Open Project…"), tr("Open project"),
+        QKeySequence::Open, [this] {
+            if (!maybeSavePreset()) {
+                return;
+            }
+            const QString path = QFileDialog::getOpenFileName(this, tr("Open Project"),
+                presetDirectory(), tr("Mixvera Project (*.json)"));
+            if (!path.isEmpty()) {
+                openProjectFile(path);
+            }
+        });
+    addShortcutAction(file, "project.save", tr("&Save Project"), tr("Save project"),
+        QKeySequence::Save, [this] { savePreset(false); });
+    addShortcutAction(file, "project.saveAs", tr("Save Project &As…"), tr("Save project as"),
+        QKeySequence::SaveAs, [this] { savePreset(true); });
+    file->addSeparator();
+    impl_->recentMenu = file->addMenu(tr("Open &Recent"));
+    file->addAction(tr("Open Last Preset"), this, [this] {
+        const QString path = QSettings().value("presets/last").toString();
+        if (path.isEmpty() || !QFileInfo::exists(path)) {
+            QMessageBox::information(this, tr("Open Last Preset"),
+                tr("No previous preset is available."));
             return;
         }
-        core::Project project;
-        if (!core::loadProjectFile(project, path.toStdString())) {
-            QMessageBox::warning(this, tr("Open Project"), tr("The project file could not be read."));
-            return;
+        if (maybeSavePreset()) {
+            openProjectFile(path);
         }
-        impl_->projectPath = path;
-        applyProject(project);
     });
-    file->addAction(tr("&Save Project"), QKeySequence::Save, this, [this] { persistProject(); });
-    file->addAction(tr("Save Project &As…"), QKeySequence::SaveAs, this, [this] {
-        const QString path = QFileDialog::getSaveFileName(this, tr("Save Project"),
-            projectPath(), tr("Mixvera Project (*.json)"));
-        if (path.isEmpty()) {
-            return;
-        }
-        impl_->projectPath = path;
-        persistProject();
-    });
+    file->addAction(tr("Set Preset Folder…"), this, &MainWindow::setPresetFolder);
+    rebuildRecentMenu();
     file->addSeparator();
     file->addAction(tr("&Settings…"), this, &MainWindow::onSettings);
     file->addSeparator();
-    file->addAction(tr("E&xit"), QKeySequence::Quit, this, &QWidget::close);
+    addShortcutAction(file, "app.quit", tr("E&xit"), tr("Quit Mixvera"),
+        QKeySequence::Quit, [this] { close(); });
 
     auto* view = menuBar()->addMenu(tr("&View"));
     auto* scenesAction = view->addAction(tr("Scenes && Sources"));
@@ -518,6 +727,28 @@ void MainWindow::buildMenus()
     mixerAction->setCheckable(true);
     connect(mixerAction, &QAction::toggled, impl_->mixerToggle, &QToolButton::setChecked);
     connect(impl_->mixerToggle, &QToolButton::toggled, mixerAction, &QAction::setChecked);
+    view->addSeparator();
+    impl_->multiviewAction = view->addAction(tr("MultiView"));
+    impl_->multiviewAction->setCheckable(true);
+    connect(impl_->multiviewAction, &QAction::toggled, this, [this](bool visible) {
+        if (visible) {
+            if (!impl_->multiviewWindow) {
+                impl_->multiviewWindow = new MultiviewWindow(this);
+                impl_->multiviewWindow->setAttribute(Qt::WA_DeleteOnClose);
+                connect(impl_->multiviewWindow, &QObject::destroyed, this, [this] {
+                    impl_->multiviewWindow = nullptr;
+                    if (impl_->multiviewAction) {
+                        QSignalBlocker blocker(impl_->multiviewAction);
+                        impl_->multiviewAction->setChecked(false);
+                    }
+                });
+            }
+            impl_->multiviewWindow->show();
+            impl_->multiviewWindow->raise();
+        } else if (impl_->multiviewWindow) {
+            impl_->multiviewWindow->hide();
+        }
+    });
     view->addSeparator();
     auto* canvasModeGroup = new QActionGroup(this);
     canvasModeGroup->setExclusive(true);
@@ -533,9 +764,10 @@ void MainWindow::buildMenus()
     canvasModeGroup->addAction(impl_->portraitAction);
     connect(impl_->portraitAction, &QAction::triggered, this,
         [this] { setCanvasMode(true); });
-    view->addAction(tr("Toggle Fullscreen"), this, [this] {
-        isFullScreen() ? showNormal() : showFullScreen();
-    });
+    addShortcutAction(view, "view.fullscreen", tr("Toggle Fullscreen"),
+        tr("Toggle fullscreen"), QKeySequence(Qt::Key_F11), [this] {
+            isFullScreen() ? showNormal() : showFullScreen();
+        });
 
     auto* scene = menuBar()->addMenu(tr("&Scene"));
     scene->addAction(tr("Add Scene"), this, &MainWindow::onSceneAdd);
@@ -543,7 +775,8 @@ void MainWindow::buildMenus()
     scene->addAction(tr("Remove Scene"), this, &MainWindow::onSceneRemove);
 
     auto* input = menuBar()->addMenu(tr("&Input"));
-    input->addAction(tr("Add Input…"), QKeySequence(tr("Ctrl+I")), this, &MainWindow::onAddInput);
+    addShortcutAction(input, "input.add", tr("Add Input…"), tr("Add an input"),
+        QKeySequence(QStringLiteral("Ctrl+I")), [this] { onAddInput(); });
     input->addAction(tr("Remove Selected Input"), this, [this] {
         const std::string id = impl_->inputsPanel->selectedId();
         if (!id.empty()) {
@@ -552,34 +785,70 @@ void MainWindow::buildMenus()
     });
 
     auto* output = menuBar()->addMenu(tr("&Output"));
-    output->addAction(tr("Start / Stop Recording"), QKeySequence(tr("Ctrl+R")), this, [this] {
-        impl_->recordButton->setChecked(!impl_->recordButton->isChecked());
+    addShortcutAction(output, "output.record", tr("Start / Stop Recording"),
+        tr("Start / stop recording"), QKeySequence(QStringLiteral("Ctrl+R")), [this] {
+            impl_->recordButton->setChecked(!impl_->recordButton->isChecked());
+        });
+    output->addAction(tr("Recording Information…"), this, [this] {
+        RecordingOptions options;
+        options.bitrateKbps = impl_->project.outputs.recordingBitrateKbps;
+        options.fragmented = impl_->project.outputs.recordingFragmented;
+        options.container = QString::fromStdString(impl_->project.outputs.recordingContainer);
+        auto* dialog = new RecordingInfoDialog(impl_->recorder,
+            QSize(impl_->project.canvasWidth, impl_->project.canvasHeight), impl_->project.fps,
+            options, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->show();
     });
     output->addAction(tr("Start / Stop Streaming"), this, [this] {
         impl_->streamButton->setChecked(!impl_->streamButton->isChecked());
     });
+    impl_->externalAction = new QAction(tr("External Output"), this);
+    impl_->externalAction->setCheckable(true);
+    output->addAction(impl_->externalAction);
+    registerShortcutAction(impl_->externalAction, "output.external",
+        tr("External output"), QKeySequence(QStringLiteral("Ctrl+E")));
+    connect(impl_->externalAction, &QAction::toggled, this, [this](bool open) {
+        if (open) {
+            openExternalOutput();
+        } else {
+            closeExternalOutput();
+        }
+    });
     output->addSeparator();
-    output->addAction(tr("Save Program &Snapshot"), QKeySequence(tr("Ctrl+Shift+P")), this,
-        &MainWindow::onSnapshot);
+    addShortcutAction(output, "output.playlist", tr("PlayList…"), tr("Open the PlayList"),
+        QKeySequence(QStringLiteral("Ctrl+L")), [this] { onPlaylist(); });
+    addShortcutAction(output, "playlist.next", tr("PlayList Next"),
+        tr("PlayList next item"), QKeySequence(), [this] { playlistNext(); });
+    addShortcutAction(output, "playlist.previous", tr("PlayList Previous"),
+        tr("PlayList previous item"), QKeySequence(), [this] { playlistPrevious(); });
+    addShortcutAction(output, "playlist.stop", tr("Stop PlayList"),
+        tr("Stop the PlayList"), QKeySequence(), [this] { stopPlaylist(); });
+    output->addSeparator();
+    output->addAction(tr("Overlay Settings…"), this, &MainWindow::onOverlaySettings);
+    output->addSeparator();
+    addShortcutAction(output, "output.snapshot", tr("Save Program &Snapshot"),
+        tr("Save a program snapshot"), QKeySequence(QStringLiteral("Ctrl+Shift+P")),
+        [this] { onSnapshot(); });
 
     auto* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(tr("&About Mixvera"), this, [this] {
         const QString about = tr("<h3>Mixvera %1</h3>"
                "<p>Live production switcher: scene based compositing, real capture "
                "inputs, CUT / AUTO / T-Bar transitions with Fly and Cube, four "
-               "downstream overlay layers, vMix / SinSam GT title packages with "
+               "downstream overlay layers, GT title packages with "
                "editable text, colour and image elements, built-in lower third / "
                "countdown / scoreboard / subtitle / ticker titles, blue and green "
                "chroma key, explicit landscape and portrait modes, a channel-strip "
                "audio mixer, PNG snapshots and ffmpeg recording.</p>"
-               "<p>Title packages can be .gtzip, .sinsamtitle or loose GT "
+               "<p>Title packages can be .gtzip or loose GT "
                "composition .xaml, with preset text, score, ticker and countdown "
                "control from the input menu.</p>"
-               "<p>The workspace follows vMix: preview on the left, program on the "
+               "<p>The workspace keeps preview on the left, program on the "
                "right and a vertical transition cluster between them. The input "
                "bar, overlay row and footer keep the show controls within one "
                "click.</p>"
-               "<p>Three themes (Charcoal, Yami, Daylight), an OBS style settings "
+               "<p>Three themes (Charcoal, Yami, Daylight), a category based settings "
                "window and a Simplified Chinese / English interface.</p>")
                                    .arg(QCoreApplication::applicationVersion());
         QMessageBox::about(this, tr("About Mixvera"), about);
@@ -590,6 +859,17 @@ void MainWindow::connectSignals()
 {
     connect(impl_->transitionBar, &TransitionBar::cutRequested, this, &MainWindow::onCut);
     connect(impl_->transitionBar, &TransitionBar::autoRequested, this, &MainWindow::onAuto);
+    connect(impl_->transitionBar, &TransitionBar::quickPlayRequested, this, [this] {
+        const auto& state = impl_->switcher->state();
+        const std::string id = !state.previewInputId.empty()
+            ? state.previewInputId
+            : impl_->inputsPanel->selectedId();
+        if (id.empty()) {
+            return;
+        }
+        impl_->compositor->restart(id);
+        statusBar()->showMessage(tr("Quick Play: %1").arg(nameOf(id)), 2500);
+    });
     connect(impl_->transitionBar, &TransitionBar::positionChanged, this,
         &MainWindow::onTbarMoved);
     connect(impl_->transitionBar, &TransitionBar::positionReleased, this,
@@ -634,6 +914,37 @@ void MainWindow::connectSignals()
         &MainWindow::onOverlayAssigned);
     connect(impl_->inputsPanel, &InputPanel::overlayClearRequested, this,
         &MainWindow::onOverlayCleared);
+    connect(impl_->inputsPanel, &InputPanel::quickPlayRequested, this,
+        [this](const QString& id) {
+            impl_->compositor->restart(id.toStdString());
+            statusBar()->showMessage(tr("Quick Play: %1").arg(nameOf(id.toStdString())), 2500);
+        });
+    connect(impl_->inputsPanel, &InputPanel::loopToggleRequested, this,
+        [this](const QString& id, bool loop) {
+            const auto* input = impl_->inputService->find(id.toStdString());
+            if (!input) {
+                return;
+            }
+            auto copy = *input;
+            copy.params["loop"] = loop ? "1" : "0";
+            impl_->inputService->update(copy);
+            impl_->inputsPanel->setInputs(impl_->inputService->inputs());
+            schedulePersist();
+        });
+    connect(impl_->inputsPanel, &InputPanel::audioToggleRequested, this,
+        [this](const QString& id, bool muted) {
+            const auto* input = impl_->inputService->find(id.toStdString());
+            if (!input) {
+                return;
+            }
+            auto copy = *input;
+            copy.muted = muted;
+            impl_->audio->setMuted(copy.id, muted);
+            impl_->inputService->update(copy);
+            impl_->inputsPanel->setInputs(impl_->inputService->inputs());
+            refreshMixer();
+            schedulePersist();
+        });
     connect(impl_->inputsPanel, &InputPanel::chromaKeyRequested, this,
         &MainWindow::onChromaKey);
     connect(impl_->inputsPanel, &InputPanel::titleActionRequested, this,
@@ -673,35 +984,294 @@ void MainWindow::connectSignals()
     connect(impl_->recordButton, &QPushButton::toggled, this, &MainWindow::onRecordToggled);
     connect(impl_->streamButton, &QPushButton::toggled, this, &MainWindow::onStreamToggled);
 
-    auto* cutShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
-    cutShortcut->setContext(Qt::ApplicationShortcut);
-    connect(cutShortcut, &QShortcut::activated, this, &MainWindow::onCut);
-
-    auto* autoShortcut = new QShortcut(QKeySequence(Qt::Key_Return), this);
-    autoShortcut->setContext(Qt::ApplicationShortcut);
-    connect(autoShortcut, &QShortcut::activated, this, &MainWindow::onAuto);
-
-    auto* fullScreenShortcut = new QShortcut(QKeySequence(Qt::Key_F11), this);
-    connect(fullScreenShortcut, &QShortcut::activated, this, [this] {
-        isFullScreen() ? showNormal() : showFullScreen();
-    });
-
-    auto* escapeShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this);
-    connect(escapeShortcut, &QShortcut::activated, this, [this] {
-        if (isFullScreen()) {
-            showNormal();
-        }
-    });
+    addShortcutAction(nullptr, "switch.cut", tr("Cut"), tr("Cut preview to program"),
+        QKeySequence(Qt::Key_Space), [this] { onCut(); }, Qt::ApplicationShortcut);
+    addShortcutAction(nullptr, "switch.auto", tr("Auto"), tr("Run the selected transition"),
+        QKeySequence(Qt::Key_Return), [this] { onAuto(); }, Qt::ApplicationShortcut);
+    addShortcutAction(nullptr, "view.escape", tr("Leave Fullscreen"),
+        tr("Leave fullscreen"), QKeySequence(Qt::Key_Escape), [this] {
+            if (isFullScreen()) {
+                showNormal();
+            }
+        });
 }
 
 QString MainWindow::projectPath() const
 {
-    if (!impl_->projectPath.isEmpty()) {
-        return impl_->projectPath;
-    }
+    return impl_->presetPath.isEmpty() ? sessionPath() : impl_->presetPath;
+}
+
+QString MainWindow::sessionPath() const
+{
     const QString directory = QStandardPaths::writableLocation(
         QStandardPaths::AppDataLocation);
     return QDir(directory).filePath("project.json");
+}
+
+QString MainWindow::presetDirectory() const
+{
+    QSettings settings;
+    const QString folder = settings.value("presets/folder").toString();
+    if (!folder.isEmpty() && QDir(folder).exists()) {
+        return folder;
+    }
+    if (!impl_->presetPath.isEmpty()) {
+        return QFileInfo(impl_->presetPath).absolutePath();
+    }
+    const QString last = settings.value("presets/last").toString();
+    if (!last.isEmpty()) {
+        return QFileInfo(last).absolutePath();
+    }
+    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+}
+
+void MainWindow::updateWindowTitle()
+{
+    QString title = tr("Mixvera %1 — Live Production Switcher")
+                        .arg(QCoreApplication::applicationVersion());
+    if (!impl_->presetPath.isEmpty()) {
+        title += QStringLiteral(" — ")
+            + QFileInfo(impl_->presetPath).completeBaseName();
+    }
+    title += QStringLiteral("[*]");
+    setWindowTitle(title);
+    setWindowModified(impl_->modified && !impl_->presetPath.isEmpty());
+}
+
+void MainWindow::markModified()
+{
+    impl_->modified = true;
+    updateWindowTitle();
+}
+
+bool MainWindow::maybeSavePreset()
+{
+    if (!impl_->modified || impl_->presetPath.isEmpty()) {
+        return true;
+    }
+    const auto answer = QMessageBox::warning(this, tr("Unsaved Preset"),
+        tr("The preset “%1” has changes that were not saved.")
+            .arg(QFileInfo(impl_->presetPath).completeBaseName()),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+        QMessageBox::Save);
+    if (answer == QMessageBox::Cancel) {
+        return false;
+    }
+    if (answer == QMessageBox::Save) {
+        return savePreset(false);
+    }
+    return true;
+}
+
+bool MainWindow::savePreset(bool saveAs)
+{
+    QString path = impl_->presetPath;
+    if (saveAs || path.isEmpty()) {
+        QString suggested = path;
+        if (suggested.isEmpty()) {
+            QString name = QString::fromStdString(impl_->project.name).trimmed();
+            if (name.isEmpty()) {
+                name = tr("Untitled");
+            }
+            suggested = QDir(presetDirectory()).filePath(name + ".json");
+        }
+        path = QFileDialog::getSaveFileName(this, tr("Save Project"), suggested,
+            tr("Mixvera Project (*.json)"));
+        if (path.isEmpty()) {
+            return false;
+        }
+        if (!path.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)) {
+            path += QStringLiteral(".json");
+        }
+    }
+
+    syncProjectFromServices();
+    if (!core::saveProjectFile(impl_->project, path.toStdString())) {
+        QMessageBox::warning(this, tr("Save Project"),
+            tr("The project could not be written to %1.").arg(path));
+        return false;
+    }
+    impl_->presetPath = path;
+    impl_->modified = false;
+    rememberRecentProject(path);
+    writeSession();
+    updateWindowTitle();
+    statusBar()->showMessage(tr("Preset saved: %1").arg(path), 4000);
+    return true;
+}
+
+void MainWindow::openProjectFile(const QString& path)
+{
+    core::Project project;
+    if (!core::loadProjectFile(project, path.toStdString())) {
+        QMessageBox::warning(this, tr("Open Project"),
+            tr("The project file could not be read."));
+        return;
+    }
+    locateMissingMedia(project);
+    impl_->presetPath = path;
+    impl_->modified = false;
+    applyProject(project);
+    rememberRecentProject(path);
+    writeSession();
+    updateWindowTitle();
+    statusBar()->showMessage(tr("Preset opened: %1").arg(path), 4000);
+}
+
+void MainWindow::rememberRecentProject(const QString& path)
+{
+    QSettings settings;
+    QStringList recent = settings.value("presets/recent").toStringList();
+    recent.removeAll(path);
+    recent.prepend(path);
+    while (recent.size() > 10) {
+        recent.removeLast();
+    }
+    settings.setValue("presets/recent", recent);
+    settings.setValue("presets/last", path);
+    rebuildRecentMenu();
+}
+
+void MainWindow::rebuildRecentMenu()
+{
+    if (!impl_->recentMenu) {
+        return;
+    }
+    impl_->recentMenu->clear();
+    const QStringList recent = QSettings().value("presets/recent").toStringList();
+    if (recent.isEmpty()) {
+        auto* empty = impl_->recentMenu->addAction(tr("No recent presets"));
+        empty->setEnabled(false);
+        return;
+    }
+    for (const QString& path : recent) {
+        auto* action = impl_->recentMenu->addAction(QFileInfo(path).fileName());
+        action->setToolTip(path);
+        connect(action, &QAction::triggered, this, [this, path] {
+            if (maybeSavePreset()) {
+                openProjectFile(path);
+            }
+        });
+    }
+    impl_->recentMenu->addSeparator();
+    impl_->recentMenu->addAction(tr("Clear Recent Presets"), this, [this] {
+        QSettings().remove("presets/recent");
+        rebuildRecentMenu();
+    });
+}
+
+void MainWindow::setPresetFolder()
+{
+    const QString directory = QFileDialog::getExistingDirectory(this,
+        tr("Preset Folder"), presetDirectory());
+    if (directory.isEmpty()) {
+        return;
+    }
+    QSettings().setValue("presets/folder", directory);
+    statusBar()->showMessage(tr("Preset folder: %1").arg(directory), 4000);
+}
+
+void MainWindow::locateMissingMedia(core::Project& project)
+{
+    struct Missing {
+        std::size_t inputIndex = 0;
+        QString inputName;
+        QString key;
+        QString path;
+        bool folder = false;
+        int listLine = -1;
+    };
+
+    const auto collect = [&project] {
+        std::vector<Missing> missing;
+        for (std::size_t index = 0; index < project.inputs.size(); ++index) {
+            const auto& input = project.inputs[index];
+            for (const char* key : {"file", "package", "folder", "files"}) {
+                const auto it = input.params.find(key);
+                if (it == input.params.end() || it->second.empty()) {
+                    continue;
+                }
+                const QString name = QString::fromStdString(input.name);
+                const QString keyName = QString::fromLatin1(key);
+                const QString value = QString::fromStdString(it->second);
+                if (keyName == QLatin1String("files")) {
+                    const QStringList lines = value.split(QLatin1Char('\n'));
+                    for (int line = 0; line < lines.size(); ++line) {
+                        const QString path = lines[line].trimmed();
+                        if (!path.isEmpty() && !QFileInfo::exists(path)) {
+                            missing.push_back({index, name, keyName, path, false, line});
+                        }
+                    }
+                    continue;
+                }
+                const bool folder = keyName == QLatin1String("folder");
+                const bool exists = folder ? QDir(value).exists() : QFileInfo::exists(value);
+                if (!exists) {
+                    missing.push_back({index, name, keyName, value, folder, -1});
+                }
+            }
+        }
+        return missing;
+    };
+
+    const auto missing = collect();
+    if (missing.empty()) {
+        return;
+    }
+
+    QMessageBox::information(this, tr("Missing Media"),
+        tr("%1 media file(s) used by this preset could not be found. You can "
+           "locate them now or keep the preset with the missing paths.")
+            .arg(missing.size()));
+
+    bool locateAll = false;
+    for (const auto& item : missing) {
+        if (!locateAll) {
+            QMessageBox box(this);
+            box.setIcon(QMessageBox::Question);
+            box.setWindowTitle(tr("Missing Media"));
+            box.setText(tr("Input “%1” refers to a missing %2:\n%3")
+                    .arg(item.inputName,
+                        item.folder ? tr("folder") : tr("file"), item.path));
+            auto* locate = box.addButton(tr("Locate…"), QMessageBox::AcceptRole);
+            auto* locateEvery = box.addButton(tr("Locate All…"), QMessageBox::ActionRole);
+            box.addButton(tr("Ignore"), QMessageBox::RejectRole);
+            box.exec();
+            if (box.clickedButton() == locateEvery) {
+                locateAll = true;
+            } else if (box.clickedButton() != locate) {
+                continue;
+            }
+        }
+
+        QString replacement;
+        if (item.folder) {
+            replacement = QFileDialog::getExistingDirectory(this, tr("Locate Folder"),
+                QFileInfo(item.path).absolutePath());
+        } else {
+            replacement = QFileDialog::getOpenFileName(this, tr("Locate File"),
+                QFileInfo(item.path).absolutePath());
+        }
+        if (replacement.isEmpty()) {
+            continue;
+        }
+        if (item.inputIndex >= project.inputs.size()) {
+            continue;
+        }
+        auto& params = project.inputs[item.inputIndex].params;
+        if (item.key == QLatin1String("files") && item.listLine >= 0) {
+            const auto it = params.find("files");
+            QStringList lines = it == params.end()
+                ? QStringList()
+                : QString::fromStdString(it->second).split(QLatin1Char('\n'));
+            if (item.listLine < lines.size()) {
+                lines[item.listLine] = replacement;
+                params["files"] = lines.join(QLatin1Char('\n')).toStdString();
+            }
+        } else {
+            params[item.key.toStdString()] = replacement.toStdString();
+        }
+    }
 }
 
 void MainWindow::applyProject(core::Project project)
@@ -774,6 +1344,8 @@ void MainWindow::applyProject(core::Project project)
 
     impl_->position = 0.0F;
     impl_->autoRunning = false;
+    impl_->playlistRunning = false;
+    impl_->playlistIndex = -1;
     impl_->ftb = false;
     impl_->transitionBar->setFtb(false);
     impl_->transitionBar->setAutoRunning(false);
@@ -783,6 +1355,14 @@ void MainWindow::applyProject(core::Project project)
     if (impl_->previewOverlaysToggle) {
         QSignalBlocker blocker(impl_->previewOverlaysToggle);
         impl_->previewOverlaysToggle->setChecked(false);
+    }
+    for (int layer = 0; layer < 4; ++layer) {
+        impl_->overlayClocks[layer].invalidate();
+    }
+    for (const auto& overlay : impl_->project.overlays) {
+        if (overlay.enabled && overlay.layer >= 1 && overlay.layer <= 4) {
+            impl_->overlayClocks[overlay.layer - 1].restart();
+        }
     }
     refreshOverlayButtons();
 
@@ -802,6 +1382,16 @@ void MainWindow::applyProject(core::Project project)
 
     if (impl_->tickTimer) {
         impl_->tickTimer->setInterval(1000 / std::max(1, impl_->project.fps));
+    }
+
+    if (impl_->outputWindow) {
+        impl_->outputWindow->setHideCursor(impl_->project.outputs.externalHideCursor);
+        impl_->outputWindow->setAlwaysOnTop(impl_->project.outputs.externalAlwaysOnTop);
+        const auto screens = QGuiApplication::screens();
+        const int requested = impl_->project.outputs.externalScreen;
+        if (requested >= 0 && requested < screens.size()) {
+            impl_->outputWindow->setScreen(screens[requested]);
+        }
     }
 
     refreshPanels();
@@ -882,21 +1472,92 @@ void MainWindow::schedulePersist()
     }
 }
 
-void MainWindow::persistProject()
+void MainWindow::syncProjectFromServices()
 {
-    if (impl_->persistTimer) {
-        impl_->persistTimer->stop();
-    }
     impl_->project.inputs = impl_->inputService->inputs();
     const auto& state = impl_->switcher->state();
     impl_->project.programId = state.programInputId;
     impl_->project.previewId = state.previewInputId;
     impl_->project.transitionKind = impl_->transition->state().kind;
     impl_->project.transitionDurationMs = impl_->transition->state().durationMs;
+}
 
-    const QString path = projectPath();
+void MainWindow::writeSession()
+{
+    syncProjectFromServices();
+    const QString path = sessionPath();
     QDir().mkpath(QFileInfo(path).absolutePath());
     core::saveProjectFile(impl_->project, path.toStdString());
+}
+
+void MainWindow::persistProject()
+{
+    if (impl_->persistTimer) {
+        impl_->persistTimer->stop();
+    }
+    writeSession();
+    markModified();
+}
+
+QAction* MainWindow::addShortcutAction(QMenu* menu, const QString& id,
+    const QString& menuText, const QString& label, const QKeySequence& defaultKey,
+    std::function<void()> handler, Qt::ShortcutContext context)
+{
+    auto* action = new QAction(menuText, this);
+    addAction(action);
+    connect(action, &QAction::triggered, this, handler);
+    if (menu) {
+        menu->addAction(action);
+    }
+    registerShortcutAction(action, id, label, defaultKey, context);
+    return action;
+}
+
+void MainWindow::registerShortcutAction(QAction* action, const QString& id,
+    const QString& label, const QKeySequence& defaultKey, Qt::ShortcutContext context)
+{
+    if (!action) {
+        return;
+    }
+    action->setObjectName(QStringLiteral("shortcut_") + id);
+    action->setShortcutContext(context);
+    action->setShortcut(defaultKey);
+    impl_->shortcutActions[id] = action;
+    impl_->shortcuts.push_back({id, label, defaultKey, defaultKey});
+}
+
+void MainWindow::loadShortcutSettings()
+{
+    QSettings settings;
+    for (auto& binding : impl_->shortcuts) {
+        const QString key = QStringLiteral("shortcuts/") + binding.action;
+        if (settings.contains(key)) {
+            binding.key = QKeySequence(settings.value(key).toString());
+        }
+        const auto it = impl_->shortcutActions.find(binding.action);
+        if (it != impl_->shortcutActions.end()) {
+            it->second->setShortcut(binding.key);
+        }
+    }
+}
+
+void MainWindow::applyShortcutBindings(const std::vector<ShortcutBinding>& bindings)
+{
+    QSettings settings;
+    for (const auto& binding : bindings) {
+        settings.setValue(QStringLiteral("shortcuts/") + binding.action,
+            binding.key.toString(QKeySequence::PortableText));
+        const auto action = impl_->shortcutActions.find(binding.action);
+        if (action != impl_->shortcutActions.end()) {
+            action->second->setShortcut(binding.key);
+        }
+        for (auto& current : impl_->shortcuts) {
+            if (current.action == binding.action) {
+                current.key = binding.key;
+                break;
+            }
+        }
+    }
 }
 
 void MainWindow::refreshPanels()
@@ -918,6 +1579,7 @@ void MainWindow::refreshPanels()
     impl_->scenes->setSources(impl_->inputService->find(impl_->selectedSceneId), all);
 
     impl_->inputsPanel->setInputs(all);
+    impl_->inputsPanel->setOverlays(impl_->project.overlays);
     impl_->inputsPanel->setProgramPreview(state.programInputId, state.previewInputId);
 
     impl_->transitionBar->setLiveTransitionName(tr("%1 → %2")
@@ -944,7 +1606,7 @@ void MainWindow::refreshMixer()
 void MainWindow::refreshThumbnails()
 {
     const auto all = impl_->inputService->inputs();
-    const QSize thumb(96, 54);
+    const QSize thumb(160, 90);
     for (const auto& input : all) {
         QImage image;
         if (input.isScene()) {
@@ -953,6 +1615,7 @@ void MainWindow::refreshThumbnails()
         } else {
             image = impl_->compositor->thumbnail(input.id, thumb);
         }
+        impl_->thumbnails[input.id] = image;
         impl_->inputsPanel->setThumbnail(input.id, image);
     }
 }
@@ -988,12 +1651,17 @@ void MainWindow::refreshStatus()
                 : 0)));
     setLivePill(impl_->recPill, recording);
     setLivePill(impl_->streamPill, streaming);
+    if (impl_->playlistButton) {
+        impl_->playlistButton->setText(impl_->playlistRunning ? tr("PlayList ●")
+                                                             : tr("PlayList"));
+    }
 
     impl_->projectLabel->setText(tr("%1  ·  %2×%3  %4p")
             .arg(QString::fromStdString(impl_->project.name))
             .arg(impl_->project.canvasWidth)
             .arg(impl_->project.canvasHeight)
             .arg(impl_->project.fps));
+    updateMultiCorderStatus();
 }
 
 void MainWindow::tick()
@@ -1001,15 +1669,40 @@ void MainWindow::tick()
     const auto all = impl_->inputService->inputs();
     impl_->compositor->refresh(all);
 
-    const auto& state = impl_->switcher->state();
-    QImage programFrame = impl_->compositor->renderInput(all, state.programInputId);
-    QImage previewFrame = impl_->compositor->renderInput(all, state.previewInputId);
+    if (impl_->playlistRunning && !impl_->project.playlist.manual
+        && !impl_->autoRunning && impl_->playlistIndex >= 0
+        && impl_->playlistIndex < static_cast<int>(impl_->project.playlist.items.size())) {
+        const auto& item = impl_->project.playlist.items[impl_->playlistIndex];
+        if (impl_->playlistClock.elapsed() >= item.durationMs) {
+            const int next = impl_->playlistIndex + 1;
+            if (next < static_cast<int>(impl_->project.playlist.items.size())) {
+                playlistActivate(next, false);
+            } else if (impl_->project.playlist.loop) {
+                playlistActivate(0, false);
+            } else {
+                stopPlaylist();
+            }
+        }
+    }
 
-    const bool hasOverlay = std::any_of(impl_->project.overlays.begin(),
-        impl_->project.overlays.end(), [](const auto& overlay) {
-            return overlay.enabled && !overlay.inputId.empty();
-        });
+    for (auto& overlay : impl_->project.overlays) {
+        if (!overlay.enabled || overlay.durationMs <= 0 || overlay.layer < 1
+            || overlay.layer > 4) {
+            continue;
+        }
+        auto& clock = impl_->overlayClocks[overlay.layer - 1];
+        if (clock.isValid() && clock.elapsed() >= overlay.durationMs) {
+            overlay.enabled = false;
+            clock.invalidate();
+            refreshOverlayButtons();
+            schedulePersist();
+        }
+    }
 
+    // Advance/complete AUTO before sampling the buses. Completing the take
+    // first means the frame rendered for this tick already belongs to the new
+    // program, so the old program cannot be shown for one extra frame after
+    // the transition ends.
     if (impl_->autoRunning) {
         const float progress = static_cast<float>(impl_->autoClock.elapsed())
             / static_cast<float>(std::max<std::uint32_t>(impl_->transition->state().durationMs, 1));
@@ -1028,6 +1721,44 @@ void MainWindow::tick()
         }
     }
 
+    const auto& state = impl_->switcher->state();
+    QImage programFrame = impl_->compositor->renderInput(all, state.programInputId);
+    const int sourceFps = std::max(1, impl_->project.fps);
+    const int previewFps = impl_->settings.previewFps > 0 ? impl_->settings.previewFps
+                                                          : sourceFps;
+    const int previewEvery = std::max(1, sourceFps / std::max(1, previewFps));
+    const bool previewNeeded = impl_->autoRunning || impl_->position > 0.001F
+        || impl_->cachedPreview.isNull() || state.previewInputId != impl_->lastPreviewId
+        || impl_->previewCounter++ % previewEvery == 0;
+    QImage previewFrame = impl_->cachedPreview;
+    if (previewNeeded) {
+        previewFrame = impl_->compositor->renderInput(all, state.previewInputId);
+        impl_->cachedPreview = previewFrame;
+    }
+
+    if (state.programInputId != impl_->lastProgramId) {
+        impl_->lastProgramId = state.programInputId;
+        triggerEvent(QStringLiteral("program.changed"), state.programInputId);
+    }
+    if (state.previewInputId != impl_->lastPreviewId) {
+        impl_->lastPreviewId = state.previewInputId;
+        triggerEvent(QStringLiteral("preview.changed"), state.previewInputId);
+    }
+    if (impl_->tally) {
+        const QString programName = nameOf(state.programInputId);
+        const QString previewName = nameOf(state.previewInputId);
+        if (programName != impl_->lastTallyProgram || previewName != impl_->lastTallyPreview) {
+            impl_->lastTallyProgram = programName;
+            impl_->lastTallyPreview = previewName;
+            impl_->tally->setState(programName, previewName);
+        }
+    }
+
+    const bool hasOverlay = std::any_of(impl_->project.overlays.begin(),
+        impl_->project.overlays.end(), [](const auto& overlay) {
+            return overlay.enabled && !overlay.inputId.empty();
+        });
+
     if (impl_->position > 0.001F) {
         programFrame = impl_->compositor->mix(programFrame, previewFrame,
             impl_->transition->state().kind, impl_->position);
@@ -1035,7 +1766,7 @@ void MainWindow::tick()
     impl_->program->setTransition(impl_->position);
 
     // Downstream overlays sit above the transition but below fade-to-black,
-    // matching the vMix / SinSam bus order.
+    // matching the standard downstream key bus order.
     if (hasOverlay) {
         programFrame = impl_->compositor->applyOverlays(programFrame, all,
             impl_->project.overlays);
@@ -1045,18 +1776,37 @@ void MainWindow::tick()
         }
     }
 
+    if (impl_->alert.active()) {
+        programFrame = impl_->alert.compose(programFrame);
+    }
+
     if (impl_->ftb) {
         programFrame = impl_->compositor->fadeToBlack(programFrame, 1.0F);
     }
+    programReplayBuffer().push(programFrame, QDateTime::currentMSecsSinceEpoch());
 
     impl_->lastProgramFrame = programFrame;
     impl_->program->setFrame(programFrame);
     impl_->preview->setFrame(previewFrame);
+    if (impl_->outputWindow) {
+        impl_->outputWindow->setFrame(programFrame);
+    }
+    refreshMultiview(programFrame, previewFrame);
     impl_->recorder->submit(programFrame);
+    for (const auto& [id, recorder] : impl_->multiCorders) {
+        if (!recorder) {
+            continue;
+        }
+        // MultiCorder records each source cleanly, without the programme
+        // overlays, alert banner or fade-to-black applied above.
+        recorder->submit(impl_->compositor->renderInput(all, id));
+    }
 
     impl_->mixer->setMasterLevel(impl_->meter->levelDb());
 
-    if (++impl_->tickCount % 6 == 0) {
+    const int thumbnailEvery = std::max(1,
+        sourceFps / std::max(1, impl_->settings.thumbnailFps));
+    if (++impl_->tickCount % thumbnailEvery == 0) {
         refreshThumbnails();
     }
 }
@@ -1137,6 +1887,25 @@ void MainWindow::onOverlayToggled(int layer)
     }
 }
 
+void MainWindow::onOverlaySettings()
+{
+    OverlaySettingsDialog dialog(impl_->inputService->inputs(), impl_->project.overlays, this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    impl_->project.overlays = dialog.overlays();
+    for (int layer = 1; layer <= 4; ++layer) {
+        const auto& overlay = impl_->project.overlays[static_cast<std::size_t>(layer - 1)];
+        if (overlay.enabled) {
+            impl_->overlayClocks[layer - 1].restart();
+        } else {
+            impl_->overlayClocks[layer - 1].invalidate();
+        }
+    }
+    refreshOverlayButtons();
+    schedulePersist();
+}
+
 void MainWindow::showOverlayMenu(int layer, const QPoint& globalPos)
 {
     QMenu menu(this);
@@ -1197,6 +1966,11 @@ void MainWindow::setOverlay(int layer, const std::string& inputId, bool enabled)
         if (overlay.layer == layer) {
             overlay.inputId = inputId;
             overlay.enabled = enabled && !inputId.empty();
+            if (overlay.enabled) {
+                impl_->overlayClocks[layer - 1].restart();
+            } else {
+                impl_->overlayClocks[layer - 1].invalidate();
+            }
         }
     }
     refreshOverlayButtons();
@@ -1229,6 +2003,9 @@ void MainWindow::refreshOverlayButtons()
             button->setToolTip(tr("Overlay %1 — unassigned\nClick to choose an input")
                     .arg(layer));
         }
+    }
+    if (impl_->inputsPanel) {
+        impl_->inputsPanel->setOverlays(impl_->project.overlays);
     }
 }
 
@@ -1803,26 +2580,65 @@ void MainWindow::onAddInput()
         return;
     }
 
-    core::InputDescriptor descriptor = dialog.descriptor();
-    const QString prefix = kindPrefix(descriptor.kind);
-    descriptor.id = impl_->inputService->uniqueId(prefix.toStdString());
-    if (descriptor.name.empty()) {
-        descriptor.name = InputPanel::kindLabel(descriptor.kind).toStdString();
+    const core::InputDescriptor base = dialog.descriptor();
+    const QString prefix = kindPrefix(base.kind);
+    const QString baseName = QString::fromStdString(base.name).trimmed().isEmpty()
+        ? InputPanel::kindLabel(base.kind)
+        : QString::fromStdString(base.name).trimmed();
+    const int copies = std::max(1, dialog.count());
+    std::string lastId;
+
+    const auto uniqueName = [this](const QString& wanted) {
+        const auto taken = [this](const QString& candidate) {
+            for (const auto& input : impl_->inputService->inputs()) {
+                if (QString::fromStdString(input.name) == candidate) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (!taken(wanted)) {
+            return wanted;
+        }
+        for (int suffix = 2;; ++suffix) {
+            const QString candidate = wanted + QLatin1Char(' ') + QString::number(suffix);
+            if (!taken(candidate)) {
+                return candidate;
+            }
+        }
+    };
+
+    for (int index = 0; index < copies; ++index) {
+        core::InputDescriptor descriptor = base;
+        descriptor.id = impl_->inputService->uniqueId(prefix.toStdString());
+        descriptor.name = uniqueName(baseName).toStdString();
+        lastId = descriptor.id;
+
+        impl_->inputService->add(descriptor);
+        if (descriptor.hasAudio) {
+            impl_->audio->addChannel(descriptor.id);
+        }
+
+        if (impl_->settings.autoAddToScene) {
+            auto* scene = impl_->inputService->find(impl_->selectedSceneId);
+            if (scene) {
+                auto copy = *scene;
+                copy.items.push_back({descriptor.id, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F, true});
+                impl_->inputService->update(copy);
+            }
+        }
+        triggerEvent(QStringLiteral("input.added"), descriptor.id);
+        if (descriptor.kind == core::InputKind::Replay) {
+            triggerEvent(QStringLiteral("replay.started"), descriptor.id);
+        }
     }
 
-    impl_->inputService->add(descriptor);
-    if (descriptor.hasAudio) {
-        impl_->audio->addChannel(descriptor.id);
+    if (!lastId.empty()) {
+        impl_->inputsPanel->selectInput(lastId);
+        if (impl_->settings.autoPreviewOnAdd) {
+            previewInput(lastId);
+        }
     }
-
-    auto* scene = impl_->inputService->find(impl_->selectedSceneId);
-    if (scene) {
-        auto copy = *scene;
-        copy.items.push_back({descriptor.id, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F, true});
-        impl_->inputService->update(copy);
-    }
-
-    impl_->inputsPanel->selectInput(descriptor.id);
     refreshPanels();
     persistProject();
 }
@@ -1972,12 +2788,20 @@ void MainWindow::onRecordToggled(bool start)
     if (start) {
         const QString directory = outputDirectory();
         QDir().mkpath(directory);
-        const QString file = QDir(directory).filePath(
-            QString("Mixvera_%1.mp4").arg(QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss")));
+        const QString container = QString::fromStdString(
+            impl_->project.outputs.recordingContainer);
+        const QString extension = container == "mkv" ? QStringLiteral("mkv")
+                                                     : QStringLiteral("mp4");
+        const QString file = QDir(directory).filePath(QString("Mixvera_%1.%2")
+                .arg(QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss"), extension));
+        RecordingOptions options;
+        options.bitrateKbps = impl_->project.outputs.recordingBitrateKbps;
+        options.fragmented = impl_->project.outputs.recordingFragmented;
+        options.container = container;
         QString error;
         if (!impl_->recorder->startRecording(file,
                 QSize(impl_->project.canvasWidth, impl_->project.canvasHeight),
-                impl_->project.fps, &error)) {
+                impl_->project.fps, options, &error)) {
             QMessageBox::warning(this, tr("Record"), error);
             QSignalBlocker blocker(impl_->recordButton);
             impl_->recordButton->setChecked(false);
@@ -1990,6 +2814,8 @@ void MainWindow::onRecordToggled(bool start)
         impl_->recordingFile.clear();
     }
     refreshStatus();
+    triggerEvent(start ? QStringLiteral("recording.started")
+                       : QStringLiteral("recording.stopped"));
 }
 
 void MainWindow::onStreamToggled(bool start)
@@ -1997,15 +2823,10 @@ void MainWindow::onStreamToggled(bool start)
     if (start) {
         QString url = QString::fromStdString(impl_->project.outputs.streamUrl);
         const QString key = QString::fromStdString(impl_->project.outputs.streamKey);
-        if (!key.isEmpty()) {
-            if (!url.endsWith('/')) {
-                url += '/';
-            }
-            url += key;
-        }
+        url = composeStreamUrl(url, key);
         if (url.isEmpty()) {
             QMessageBox::information(this, tr("Stream"),
-                tr("Configure an RTMP URL in Settings before streaming."));
+                tr("Configure a stream URL in Settings before streaming."));
             QSignalBlocker blocker(impl_->streamButton);
             impl_->streamButton->setChecked(false);
             onSettings();
@@ -2025,6 +2846,223 @@ void MainWindow::onStreamToggled(bool start)
         impl_->recorder->stopStreaming();
     }
     refreshStatus();
+    triggerEvent(start ? QStringLiteral("streaming.started")
+                       : QStringLiteral("streaming.stopped"));
+}
+
+void MainWindow::onPlaylist()
+{
+    if (impl_->playlistRunning) {
+        stopPlaylist();
+    }
+    PlaylistDialog dialog(impl_->inputService->inputs(), impl_->project.playlist, this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    impl_->project.playlist = dialog.playlist();
+    if (dialog.startRequested()) {
+        startPlaylist();
+    }
+    persistProject();
+    refreshStatus();
+}
+
+void MainWindow::startPlaylist()
+{
+    if (impl_->project.playlist.items.empty()) {
+        QMessageBox::information(this, tr("PlayList"),
+            tr("Add at least one input to the playlist first."));
+        return;
+    }
+    impl_->playlistRunning = true;
+    impl_->playlistIndex = -1;
+    playlistActivate(0, true);
+    refreshStatus();
+}
+
+void MainWindow::stopPlaylist()
+{
+    impl_->playlistRunning = false;
+    impl_->playlistIndex = -1;
+    refreshStatus();
+}
+
+void MainWindow::playlistNext()
+{
+    if (!impl_->playlistRunning) {
+        return;
+    }
+    const int count = static_cast<int>(impl_->project.playlist.items.size());
+    if (count == 0) {
+        stopPlaylist();
+        return;
+    }
+    int next = impl_->playlistIndex + 1;
+    if (next >= count) {
+        if (!impl_->project.playlist.loop) {
+            stopPlaylist();
+            return;
+        }
+        next = 0;
+    }
+    playlistActivate(next, false);
+}
+
+void MainWindow::playlistPrevious()
+{
+    if (!impl_->playlistRunning) {
+        return;
+    }
+    const int count = static_cast<int>(impl_->project.playlist.items.size());
+    if (count == 0) {
+        stopPlaylist();
+        return;
+    }
+    int previous = impl_->playlistIndex - 1;
+    if (previous < 0) {
+        previous = impl_->project.playlist.loop ? count - 1 : 0;
+    }
+    playlistActivate(previous, false);
+}
+
+void MainWindow::playlistActivate(int index, bool first)
+{
+    if (index < 0 || index >= static_cast<int>(impl_->project.playlist.items.size())) {
+        return;
+    }
+    const core::PlaylistItem item = impl_->project.playlist.items[index];
+    impl_->playlistIndex = index;
+    impl_->playlistClock.restart();
+
+    if (impl_->project.playlist.clearOverlays) {
+        for (auto& overlay : impl_->project.overlays) {
+            overlay.enabled = false;
+        }
+        refreshOverlayButtons();
+    }
+
+    impl_->transition->setKind(item.transition);
+    impl_->transition->setDuration(item.transitionDurationMs);
+    impl_->transitionBar->setKind(item.transition);
+    impl_->transitionBar->setDurationMs(item.transitionDurationMs);
+    impl_->project.transitionKind = item.transition;
+    impl_->project.transitionDurationMs = item.transitionDurationMs;
+
+    if (first || item.transition == core::TransitionKind::Cut) {
+        cutTo(item.inputId);
+    } else {
+        previewInput(item.inputId);
+        onAuto();
+    }
+    statusBar()->showMessage(tr("PlayList %1/%2 · %3")
+            .arg(index + 1)
+            .arg(impl_->project.playlist.items.size())
+            .arg(nameOf(item.inputId)),
+        3000);
+    refreshStatus();
+}
+
+void MainWindow::toggleExternalOutput()
+{
+    if (impl_->outputWindow && impl_->outputWindow->isVisible()) {
+        closeExternalOutput();
+    } else {
+        openExternalOutput();
+    }
+}
+
+void MainWindow::openExternalOutput()
+{
+    if (impl_->outputWindow) {
+        impl_->outputWindow->showFullScreen();
+        impl_->outputWindow->raise();
+        return;
+    }
+
+    auto* window = new ProgramOutputWindow(this);
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    impl_->outputWindow = window;
+    window->setHideCursor(impl_->project.outputs.externalHideCursor);
+    window->setAlwaysOnTop(impl_->project.outputs.externalAlwaysOnTop);
+
+    const auto screens = QGuiApplication::screens();
+    QScreen* target = nullptr;
+    const int requested = impl_->project.outputs.externalScreen;
+    if (requested >= 0 && requested < screens.size()) {
+        target = screens[requested];
+    } else if (screens.size() > 1) {
+        target = screens[1];
+    } else {
+        target = QGuiApplication::primaryScreen();
+    }
+    if (target) {
+        window->setScreen(target);
+    }
+    window->showFullScreen();
+    window->raise();
+    window->activateWindow();
+
+    connect(window, &QObject::destroyed, this, [this] {
+        impl_->outputWindow = nullptr;
+        if (impl_->externalButton) {
+            QSignalBlocker blocker(impl_->externalButton);
+            impl_->externalButton->setChecked(false);
+        }
+        if (impl_->externalAction) {
+            QSignalBlocker blocker(impl_->externalAction);
+            impl_->externalAction->setChecked(false);
+        }
+    });
+    if (impl_->externalButton) {
+        QSignalBlocker blocker(impl_->externalButton);
+        impl_->externalButton->setChecked(true);
+    }
+    if (impl_->externalAction) {
+        QSignalBlocker blocker(impl_->externalAction);
+        impl_->externalAction->setChecked(true);
+    }
+}
+
+void MainWindow::closeExternalOutput()
+{
+    if (impl_->outputWindow) {
+        impl_->outputWindow->close();
+    }
+    if (impl_->externalButton) {
+        QSignalBlocker blocker(impl_->externalButton);
+        impl_->externalButton->setChecked(false);
+    }
+    if (impl_->externalAction) {
+        QSignalBlocker blocker(impl_->externalAction);
+        impl_->externalAction->setChecked(false);
+    }
+}
+
+void MainWindow::refreshMultiview(const QImage& program, const QImage& preview)
+{
+    if (!impl_->multiviewWindow || !impl_->multiviewWindow->isVisible()) {
+        return;
+    }
+    QVector<MultiviewTile> tiles;
+    tiles.append({tr("Program"), program, true, false});
+    tiles.append({tr("Preview"), preview, false, true});
+    const auto all = impl_->inputService->inputs();
+    const auto& state = impl_->switcher->state();
+    for (const auto& input : all) {
+        if (tiles.size() >= 10) {
+            break;
+        }
+        if (input.id == state.programInputId || input.id == state.previewInputId) {
+            continue;
+        }
+        QImage image;
+        const auto it = impl_->thumbnails.find(input.id);
+        if (it != impl_->thumbnails.end()) {
+            image = it->second;
+        }
+        tiles.append({QString::fromStdString(input.name), image});
+    }
+    impl_->multiviewWindow->setTiles(tiles);
 }
 
 void MainWindow::onSettings()
@@ -2037,11 +3075,40 @@ void MainWindow::onSettings()
     dialog.setValues(impl_->project.canvasWidth, impl_->project.canvasHeight,
         impl_->project.fps, QString::fromStdString(impl_->project.outputs.recordingDirectory),
         QString::fromStdString(impl_->project.outputs.streamUrl),
-        QString::fromStdString(impl_->project.outputs.streamKey));
+        QString::fromStdString(impl_->project.outputs.streamKey),
+        impl_->project.outputs.recordingBitrateKbps,
+        QString::fromStdString(impl_->project.outputs.recordingContainer),
+        impl_->project.outputs.recordingFragmented);
+    dialog.setExternalOutput(impl_->project.outputs.externalScreen,
+        impl_->project.outputs.externalAlwaysOnTop,
+        impl_->project.outputs.externalHideCursor);
+    dialog.setShortcuts(impl_->shortcuts);
     dialog.setLanguage(storedLanguage);
     dialog.setTheme(originalTheme);
+    dialog.setAppSettings(impl_->settings);
     connect(&dialog, &SettingsDialog::themePreviewRequested, this,
         [this](theme::ThemeId id) { applyTheme(id); });
+    connect(&dialog, &SettingsDialog::tallyTestRequested, this,
+        [this](const QString& message) {
+            if (impl_->tally->enabled()) {
+                impl_->tally->sendMessage(message);
+            }
+        });
+    connect(&dialog, &SettingsDialog::scriptRunRequested, this,
+        [this](const QString& script) {
+            QString error;
+            if (!impl_->script->run(script, &error)) {
+                QMessageBox::warning(this, tr("Script Error"), error);
+            } else {
+                const QStringList log = impl_->script->log();
+                QMessageBox::information(this, tr("Script"),
+                    log.isEmpty() ? tr("Script completed.") : log.join('\n'));
+            }
+        });
+    connect(&dialog, &SettingsDialog::alertTestRequested, this,
+        [this](const QString& text, int duration, int layer, const QColor& colour) {
+            showAlert(text, duration, layer, colour);
+        });
 
     if (dialog.exec() != QDialog::Accepted) {
         applyTheme(originalTheme);
@@ -2052,6 +3119,11 @@ void MainWindow::onSettings()
     settings.setValue("ui/theme", theme::themeKey(chosenTheme));
     settings.setValue("ui/restoreSession", dialog.restoreSession());
     applyTheme(chosenTheme);
+    applyShortcutBindings(dialog.shortcuts());
+
+    impl_->settings = dialog.appSettings();
+    impl_->settings.save();
+    applyAppSettings();
 
     const QString newLanguage = dialog.language();
     if (newLanguage != storedLanguage) {
@@ -2067,8 +3139,28 @@ void MainWindow::onSettings()
     setCanvasSize(dialog.canvasWidth(), dialog.canvasHeight(), false);
     impl_->project.fps = dialog.fps();
     impl_->project.outputs.recordingDirectory = dialog.recordingDirectory().toStdString();
+    impl_->project.outputs.recordingBitrateKbps = dialog.recordingBitrateKbps();
+    impl_->project.outputs.recordingContainer = dialog.recordingContainer().toStdString();
+    impl_->project.outputs.recordingFragmented = dialog.recordingFragmented();
+    impl_->project.outputs.externalScreen = dialog.externalScreen();
+    impl_->project.outputs.externalAlwaysOnTop = dialog.externalAlwaysOnTop();
+    impl_->project.outputs.externalHideCursor = dialog.externalHideCursor();
     impl_->project.outputs.streamUrl = dialog.streamUrl().toStdString();
     impl_->project.outputs.streamKey = dialog.streamKey().toStdString();
+
+    if (impl_->outputWindow) {
+        impl_->outputWindow->setHideCursor(impl_->project.outputs.externalHideCursor);
+        impl_->outputWindow->setAlwaysOnTop(impl_->project.outputs.externalAlwaysOnTop);
+        const auto screens = QGuiApplication::screens();
+        const int requested = impl_->project.outputs.externalScreen;
+        if (requested >= 0 && requested < screens.size()) {
+            impl_->outputWindow->setScreen(screens[requested]);
+        } else if (screens.size() > 1) {
+            impl_->outputWindow->setScreen(screens[1]);
+        } else if (auto* primary = QGuiApplication::primaryScreen()) {
+            impl_->outputWindow->setScreen(primary);
+        }
+    }
 
     impl_->compositor->setFrameRate(impl_->project.fps);
     if (impl_->tickTimer) {
@@ -2077,6 +3169,358 @@ void MainWindow::onSettings()
 
     refreshStatus();
     persistProject();
+}
+
+void MainWindow::applyAppSettings()
+{
+    if (impl_->tickTimer) {
+        impl_->tickTimer->setInterval(1000 / std::max(1, impl_->project.fps));
+    }
+    impl_->previewCounter = 0;
+
+    if (impl_->meter) {
+        if (impl_->meter->start(impl_->settings.audioInputDevice)) {
+            impl_->mixer->setAudioDeviceStatus(
+                tr("LIVE · %1").arg(impl_->meter->deviceName()), true);
+        } else {
+            impl_->mixer->setAudioDeviceStatus(tr("NO AUDIO INPUT"), false);
+        }
+    }
+
+    if (impl_->audioMonitor) {
+        impl_->audioMonitor->stop();
+        if (impl_->settings.audioMonitor) {
+            QString error;
+            if (!impl_->audioMonitor->start(impl_->settings.audioInputDevice,
+                    impl_->settings.audioOutputDevice, impl_->settings.audioMonitorVolume,
+                    &error)) {
+                statusBar()->showMessage(tr("Audio monitor: %1").arg(error), 6000);
+            }
+        }
+    }
+
+    if (impl_->tally) {
+        impl_->tally->configure(impl_->settings.tallyEnabled, impl_->settings.tallyProtocol,
+            impl_->settings.tallyHost, impl_->settings.tallyPort,
+            impl_->settings.tallySerialPort, impl_->settings.tallyBaud);
+    }
+
+    if (impl_->webController) {
+        impl_->webController->stop();
+        if (impl_->settings.webControllerEnabled) {
+            QString error;
+            if (!impl_->webController->start(impl_->settings.webControllerAllowLan,
+                    impl_->settings.webControllerPort, impl_->settings.webControllerToken,
+                    &error)) {
+                statusBar()->showMessage(tr("Web controller: %1").arg(error), 8000);
+            }
+        }
+    }
+
+    if (impl_->script) {
+        impl_->script->setHandler([this](const QString& action, const QString& input,
+                                      const QString& text, int number) {
+            return performCommand(action, input, text, number);
+        });
+    }
+
+    // Stream and DVD inputs read the decoder choice when ffmpeg starts, so a
+    // changed setting restarts only those providers instead of the whole show.
+    if (impl_->appliedDecoder != impl_->settings.decoderHwAccel) {
+        impl_->appliedDecoder = impl_->settings.decoderHwAccel;
+        for (const auto& input : impl_->inputService->inputs()) {
+            if (input.kind == core::InputKind::Stream || input.kind == core::InputKind::Dvd) {
+                impl_->compositor->restart(input.id);
+            }
+        }
+    }
+
+    refreshStatus();
+}
+
+std::string MainWindow::resolveInput(const QString& nameOrId) const
+{
+    const QString wanted = nameOrId.trimmed();
+    if (wanted.isEmpty()) {
+        return {};
+    }
+    const auto inputs = impl_->inputService->inputs();
+    for (const auto& input : inputs) {
+        if (QString::fromStdString(input.id) == wanted) {
+            return input.id;
+        }
+    }
+    for (const auto& input : inputs) {
+        if (QString::fromStdString(input.name).compare(wanted, Qt::CaseInsensitive) == 0) {
+            return input.id;
+        }
+    }
+    for (const auto& input : inputs) {
+        if (QString::fromStdString(input.name).contains(wanted, Qt::CaseInsensitive)) {
+            return input.id;
+        }
+    }
+    return {};
+}
+
+bool MainWindow::performCommand(const QString& action, const QString& input, const QString& text,
+    int number)
+{
+    const std::string id = resolveInput(input);
+    if (action == QLatin1String("cut")) {
+        const std::string target = id.empty() ? impl_->switcher->state().previewInputId : id;
+        if (target.empty()) {
+            return false;
+        }
+        cutTo(target);
+        return true;
+    }
+    if (action == QLatin1String("auto")) {
+        if (!id.empty()) {
+            previewInput(id);
+        }
+        if (impl_->switcher->state().previewInputId.empty()) {
+            return false;
+        }
+        onAuto();
+        return true;
+    }
+    if (action == QLatin1String("preview")) {
+        if (id.empty()) {
+            return false;
+        }
+        previewInput(id);
+        return true;
+    }
+    if (action == QLatin1String("snapshot")) {
+        onSnapshot();
+        return true;
+    }
+    if (action == QLatin1String("transition")) {
+        const QString name = text.isEmpty() ? input : text;
+        const core::TransitionKind kind = core::transitionKindFromKey(name.toStdString());
+        impl_->transition->setKind(kind);
+        impl_->transitionBar->setKind(kind);
+        impl_->project.transitionKind = kind;
+        persistProject();
+        return true;
+    }
+    if (action == QLatin1String("record") || action == QLatin1String("startRecording")
+        || action == QLatin1String("stopRecording")) {
+        const bool start = action != QLatin1String("stopRecording")
+            && (action != QLatin1String("record") || (text != "0" && text != "false"));
+        if (impl_->recorder->recording() != start) {
+            QSignalBlocker blocker(impl_->recordButton);
+            impl_->recordButton->setChecked(start);
+            onRecordToggled(start);
+        }
+        return true;
+    }
+    if (action == QLatin1String("stream") || action == QLatin1String("startStreaming")
+        || action == QLatin1String("stopStreaming")) {
+        const bool start = action != QLatin1String("stopStreaming")
+            && (action != QLatin1String("stream") || (text != "0" && text != "false"));
+        if (impl_->recorder->streaming() != start) {
+            QSignalBlocker blocker(impl_->streamButton);
+            impl_->streamButton->setChecked(start);
+            onStreamToggled(start);
+        }
+        return true;
+    }
+    if (action == QLatin1String("overlayOn") || action == QLatin1String("overlayOff")) {
+        if (id.empty()) {
+            return false;
+        }
+        setOverlay(std::clamp(number, 1, 4), id, action == QLatin1String("overlayOn"));
+        return true;
+    }
+    if (action == QLatin1String("alert") || action == QLatin1String("showAlert")) {
+        showAlert(text.isEmpty() ? impl_->settings.alertText : text,
+            impl_->settings.alertDurationMs, impl_->settings.alertLayer,
+            QColor(impl_->settings.alertColor));
+        return true;
+    }
+    if (action == QLatin1String("replay")) {
+        if (id.empty()) {
+            return false;
+        }
+        impl_->compositor->restart(id);
+        cutTo(id);
+        triggerEvent(QStringLiteral("replay.started"), id);
+        return true;
+    }
+    if (action == QLatin1String("setTitle")) {
+        auto* inputPtr = impl_->inputService->find(id);
+        if (!inputPtr || inputPtr->kind != core::InputKind::Title) {
+            return false;
+        }
+        auto copy = *inputPtr;
+        copy.params["text"] = text.toStdString();
+        impl_->inputService->update(copy);
+        refreshPanels();
+        schedulePersist();
+        return true;
+    }
+    return false;
+}
+
+void MainWindow::showAlert(const QString& text, int durationMs, int layer, const QColor& colour)
+{
+    impl_->alert.show(text, durationMs, colour, layer);
+    statusBar()->showMessage(tr("Alert: %1").arg(text), std::max(2000, durationMs));
+}
+
+void MainWindow::triggerEvent(const QString& event, const std::string& inputId)
+{
+    if (impl_->activatorRunning) {
+        return;
+    }
+    impl_->activatorRunning = true;
+    const QVector<ActivatorRule> rules = impl_->settings.activators;
+    for (const ActivatorRule& rule : rules) {
+        if (!rule.enabled || rule.event != event) {
+            continue;
+        }
+        if (!rule.triggerInput.trimmed().isEmpty()
+            && resolveInput(rule.triggerInput) != inputId) {
+            continue;
+        }
+        const QString target = rule.targetInput.trimmed().isEmpty()
+            ? QString::fromStdString(inputId)
+            : rule.targetInput;
+        if (rule.action == QLatin1String("snapshot")) {
+            performCommand(QStringLiteral("snapshot"), {}, {}, 0);
+        } else if (rule.action == QLatin1String("cut")) {
+            performCommand(QStringLiteral("cut"), target, {}, 0);
+        } else if (rule.action == QLatin1String("auto")) {
+            performCommand(QStringLiteral("auto"), target, {}, 0);
+        } else if (rule.action == QLatin1String("overlayOn")
+            || rule.action == QLatin1String("overlayOff")) {
+            performCommand(rule.action, target, {}, rule.layer);
+        } else if (rule.action == QLatin1String("startRecording")
+            || rule.action == QLatin1String("stopRecording")
+            || rule.action == QLatin1String("startStreaming")
+            || rule.action == QLatin1String("stopStreaming")) {
+            performCommand(rule.action, {}, {}, 0);
+        } else if (rule.action == QLatin1String("replay")) {
+            performCommand(QStringLiteral("replay"), target, {}, 0);
+        } else if (rule.action == QLatin1String("showAlert")) {
+            showAlert(impl_->settings.alertText.isEmpty() ? tr("Mixvera alert")
+                                                          : impl_->settings.alertText,
+                impl_->settings.alertDurationMs, impl_->settings.alertLayer,
+                QColor(impl_->settings.alertColor));
+        }
+    }
+    impl_->activatorRunning = false;
+}
+
+QJsonObject MainWindow::webStatus() const
+{
+    const auto& state = impl_->switcher->state();
+    QJsonArray inputs;
+    const bool multicorderActive = !impl_->multiCorders.empty();
+    for (const auto& input : impl_->inputService->inputs()) {
+        inputs.append(QString::fromStdString(input.name));
+    }
+    QJsonObject status;
+    status.insert("program", nameOf(state.programInputId));
+    status.insert("preview", nameOf(state.previewInputId));
+    status.insert("inputs", inputs);
+    status.insert("recording", impl_->recorder->recording());
+    status.insert("streaming", impl_->recorder->streaming());
+    status.insert("multicorder", multicorderActive);
+    status.insert("alert", impl_->alert.active());
+    status.insert("clock", QDateTime::currentDateTime().toString("HH:mm:ss"));
+    return status;
+}
+
+void MainWindow::openMultiCorder()
+{
+    if (!impl_->multiCorderDialog) {
+        impl_->multiCorderDialog = new MultiCorderDialog(this);
+        impl_->multiCorderDialog->setAttribute(Qt::WA_DeleteOnClose, false);
+        connect(impl_->multiCorderDialog, &MultiCorderDialog::startRequested, this,
+            &MainWindow::startMultiCorder);
+        connect(impl_->multiCorderDialog, &MultiCorderDialog::stopRequested, this,
+            &MainWindow::stopMultiCorder);
+    }
+    impl_->multiCorderDialog->setInputs(impl_->inputService->inputs());
+    impl_->multiCorderDialog->setFolder(
+        QDir(outputDirectory()).filePath(QStringLiteral("MultiCorder")));
+    updateMultiCorderStatus();
+    impl_->multiCorderDialog->show();
+    impl_->multiCorderDialog->raise();
+    impl_->multiCorderDialog->activateWindow();
+}
+
+void MainWindow::startMultiCorder(const QStringList& ids, const QString& folder)
+{
+    stopMultiCorder();
+    QDir().mkpath(folder);
+    const QSize size(impl_->project.canvasWidth, impl_->project.canvasHeight);
+    const QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
+    RecordingOptions options;
+    options.bitrateKbps = impl_->project.outputs.recordingBitrateKbps;
+    options.fragmented = impl_->project.outputs.recordingFragmented;
+    options.container = QString::fromStdString(impl_->project.outputs.recordingContainer);
+    QStringList errors;
+    for (const QString& id : ids) {
+        const auto* input = impl_->inputService->find(id.toStdString());
+        if (!input) {
+            continue;
+        }
+        QString safeName = QString::fromStdString(input->name);
+        safeName.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_-]+")), "_");
+        const QString path = QDir(folder).filePath(
+            QStringLiteral("%1_%2_%3.%4")
+                .arg(safeName, stamp, QString::fromStdString(input->id),
+                    options.container == "mkv" ? QStringLiteral("mkv") : QStringLiteral("mp4")));
+        auto recorder = std::make_unique<Recorder>(this);
+        QString error;
+        if (!recorder->startRecording(path, size, impl_->project.fps, options, &error)) {
+            errors.append(error);
+            continue;
+        }
+        impl_->multiCorders[input->id] = std::move(recorder);
+    }
+    impl_->multiCorderFolder = folder;
+    updateMultiCorderStatus();
+    if (!errors.isEmpty()) {
+        QMessageBox::warning(this, tr("MultiCorder"), errors.join('\n'));
+    }
+    if (impl_->multiCorders.empty()) {
+        statusBar()->showMessage(tr("MultiCorder did not start"), 5000);
+    } else {
+        statusBar()->showMessage(tr("MultiCorder: %1 input(s) recording to %2")
+                .arg(impl_->multiCorders.size())
+                .arg(folder),
+            8000);
+    }
+}
+
+void MainWindow::stopMultiCorder()
+{
+    for (auto& [id, recorder] : impl_->multiCorders) {
+        Q_UNUSED(id);
+        if (recorder) {
+            recorder->stopRecording();
+        }
+    }
+    impl_->multiCorders.clear();
+    updateMultiCorderStatus();
+}
+
+void MainWindow::updateMultiCorderStatus()
+{
+    const int count = static_cast<int>(impl_->multiCorders.size());
+    if (impl_->multiCorderButton) {
+        impl_->multiCorderButton->setText(count > 0 ? tr("MultiCorder ●") : tr("MultiCorder"));
+    }
+    if (impl_->multiCorderDialog) {
+        impl_->multiCorderDialog->setRunning(count > 0,
+            count > 0 ? tr("Recording %1 input(s) to %2").arg(count).arg(impl_->multiCorderFolder)
+                      : tr("Idle"));
+    }
 }
 
 QString MainWindow::outputDirectory() const
@@ -2102,12 +3546,32 @@ QString MainWindow::nameOf(const std::string& id) const
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    persistProject();
+    if (!maybeSavePreset()) {
+        event->ignore();
+        return;
+    }
+    writeSession();
     impl_->tickTimer->stop();
     impl_->secondTimer->stop();
     impl_->recorder->stopRecording();
     impl_->recorder->stopStreaming();
+    stopMultiCorder();
+    if (impl_->audioMonitor) {
+        impl_->audioMonitor->stop();
+    }
+    if (impl_->webController) {
+        impl_->webController->stop();
+    }
+    if (impl_->tally) {
+        impl_->tally->configure(false, QString(), QString(), 0, QString(), 9600);
+    }
     impl_->meter->stop();
+    if (impl_->outputWindow) {
+        impl_->outputWindow->close();
+    }
+    if (impl_->multiviewWindow) {
+        impl_->multiviewWindow->close();
+    }
     QMainWindow::closeEvent(event);
 }
 

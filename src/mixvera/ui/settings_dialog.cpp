@@ -1,32 +1,52 @@
 #include "mixvera/ui/settings_dialog.hpp"
 
+#include "mixvera/ui/media/ndi_runtime.hpp"
 #include "mixvera/ui/media/recorder.hpp"
 
+#include <QAbstractItemView>
 #include <QAudioDevice>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QFont>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QHash>
+#include <QHeaderView>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMediaDevices>
+#include <QMessageBox>
 #include <QMouseEvent>
+#include <QNetworkInterface>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
+#include <QSerialPortInfo>
 #include <QSettings>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QSysInfo>
+#include <QTableWidget>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -160,6 +180,26 @@ protected:
     }
 };
 
+QString firstLanAddress()
+{
+    for (const QNetworkInterface& interface : QNetworkInterface::allInterfaces()) {
+        const auto flags = interface.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp)
+            || !flags.testFlag(QNetworkInterface::IsRunning)
+            || flags.testFlag(QNetworkInterface::IsLoopBack)) {
+            continue;
+        }
+        for (const QNetworkAddressEntry& entry : interface.addressEntries()) {
+            const QHostAddress address = entry.ip();
+            if (address.protocol() == QAbstractSocket::IPv4Protocol && !address.isLoopback()
+                && !address.isLinkLocal()) {
+                return address.toString();
+            }
+        }
+    }
+    return QStringLiteral("127.0.0.1");
+}
+
 QString compilerName()
 {
 #if defined(__clang__)
@@ -193,7 +233,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     headingLayout->setSpacing(2);
     auto* title = new QLabel(tr("Settings"), heading);
     title->setObjectName("settingsTitle");
-    auto* subtitle = new QLabel(tr("Workspace, video, audio and outputs"), heading);
+    auto* subtitle = new QLabel(tr("Display, outputs, input handling and shortcuts"), heading);
     subtitle->setObjectName("settingsSubtitle");
     headingLayout->addWidget(title);
     headingLayout->addWidget(subtitle);
@@ -215,11 +255,21 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         QString label;
         QWidget* page;
     } entries[] = {
-        {tr("General"), buildGeneralPage()},
-        {tr("Video"), buildVideoPage()},
+        {tr("Display"), buildDisplayPage()},
+        {tr("Output / I / SRT"), buildVideoPage()},
+        {tr("Options"), buildOptionsPage()},
+        {tr("Performance"), buildPerformancePage()},
+        {tr("Decoders"), buildDecodersPage()},
+        {tr("Recording"), buildRecordingPage()},
+        {tr("External Output"), buildExternalPage()},
         {tr("Audio"), buildAudioPage()},
-        {tr("Output"), buildOutputPage()},
+        {tr("Audio Output"), buildAudioOutputPage()},
+        {tr("Web Controller"), buildWebControllerPage()},
+        {tr("Tally Lights"), buildTallyPage()},
         {tr("Shortcuts"), buildShortcutsPage()},
+        {tr("Activators"), buildActivatorsPage()},
+        {tr("Scripting"), buildScriptingPage()},
+        {tr("Alerts"), buildAlertsPage()},
         {tr("About"), buildAboutPage()},
     };
     for (const auto& entry : entries) {
@@ -242,7 +292,29 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         footer);
     version->setObjectName("settingsSubtitle");
     footerLayout->addWidget(version);
+    footerLayout->addSpacing(10);
+
+    auto* import = new QPushButton(tr("Import…"), footer);
+    import->setObjectName("settingsImport");
+    import->setToolTip(tr("Load display, output, recording and shortcut settings from JSON"));
+    footerLayout->addWidget(import);
+    auto* exportButton = new QPushButton(tr("Export…"), footer);
+    exportButton->setObjectName("settingsExport");
+    exportButton->setToolTip(tr("Save the current dialog settings to JSON"));
+    footerLayout->addWidget(exportButton);
+    auto* defaults = new QPushButton(tr("Defaults"), footer);
+    defaults->setObjectName("settingsDefaults");
+    defaults->setToolTip(tr("Restore the default display, output and shortcut values"));
+    footerLayout->addWidget(defaults);
+
+    settingsStatus_ = new QLabel(footer);
+    settingsStatus_->setObjectName("settingsStatus");
+    footerLayout->addWidget(settingsStatus_);
     footerLayout->addStretch();
+
+    advanced_ = new QCheckBox(tr("Show advanced settings"), footer);
+    advanced_->setObjectName("settingsAdvanced");
+    footerLayout->addWidget(advanced_);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, footer);
     auto* ok = buttons->button(QDialogButtonBox::Ok);
@@ -264,7 +336,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(import, &QPushButton::clicked, this, &SettingsDialog::importSettings);
+    connect(exportButton, &QPushButton::clicked, this, &SettingsDialog::exportSettings);
+    connect(defaults, &QPushButton::clicked, this, &SettingsDialog::resetDefaults);
+    connect(advanced_, &QCheckBox::toggled, this, &SettingsDialog::setAdvancedVisible);
 
+    setAdvancedVisible(false);
     selectTheme(theme_, false);
 }
 
@@ -293,7 +370,7 @@ QWidget* SettingsDialog::pageShell(const QString& title, const QString& hint, QW
     return scroll;
 }
 
-QWidget* SettingsDialog::buildGeneralPage()
+QWidget* SettingsDialog::buildDisplayPage()
 {
     auto* content = new QWidget;
     auto* layout = new QVBoxLayout(content);
@@ -320,6 +397,42 @@ QWidget* SettingsDialog::buildGeneralPage()
         themeCard));
     layout->addWidget(themeCard);
 
+    QVBoxLayout* displayBody = nullptr;
+    auto* displayCard = makeCard(tr("DISPLAY"), content, &displayBody);
+    auto* displayForm = makeForm();
+    const theme::Palette& palette = theme::palette(theme_);
+    const auto swatch = [displayCard](const QString& colour) {
+        auto* label = new QLabel(displayCard);
+        label->setFixedSize(58, 22);
+        label->setStyleSheet(QStringLiteral("background:%1;border:1px solid #000000;")
+                                 .arg(colour));
+        return label;
+    };
+    auto* busRow = new QWidget(displayCard);
+    auto* busLayout = new QHBoxLayout(busRow);
+    busLayout->setContentsMargins(0, 0, 0, 0);
+    busLayout->setSpacing(8);
+    previewSwatch_ = swatch(palette.preview);
+    programSwatch_ = swatch(palette.program);
+    busLayout->addWidget(previewSwatch_);
+    busLayout->addWidget(new QLabel(tr("Preview"), busRow));
+    busLayout->addSpacing(14);
+    busLayout->addWidget(programSwatch_);
+    busLayout->addWidget(new QLabel(tr("Program"), busRow));
+    busLayout->addStretch();
+    displayForm->addRow(tr("Bus colours"), busRow);
+
+    inputSize_ = new QComboBox(displayCard);
+    inputSize_->setObjectName("inputSize");
+    inputSize_->addItem(tr("208 × 190 (follows the input strip)"));
+    inputSize_->setEnabled(false);
+    displayForm->addRow(tr("Input size"), inputSize_);
+    displayBody->addLayout(displayForm);
+    displayBody->addWidget(note(tr("Bus colours follow the active theme. The input tile "
+                                   "size is fixed by the workspace layout in this build."),
+        displayCard));
+    layout->addWidget(displayCard);
+
     QVBoxLayout* languageBody = nullptr;
     auto* languageCard = makeCard(tr("LANGUAGE"), content, &languageBody);
     auto* languageForm = makeForm();
@@ -344,7 +457,8 @@ QWidget* SettingsDialog::buildGeneralPage()
         startupCard));
     layout->addWidget(startupCard);
 
-    return pageShell(tr("General"), tr("Appearance, language and startup behaviour."), content);
+    return pageShell(tr("Display"),
+        tr("Theme, bus colours, language and startup behaviour."), content);
 }
 
 QWidget* SettingsDialog::buildVideoPage()
@@ -396,6 +510,9 @@ QWidget* SettingsDialog::buildVideoPage()
     }
     fps_->setCurrentIndex(fps_->findData(30));
     form->addRow(tr("Frame rate"), fps_);
+    outputSize_ = new QLabel(card);
+    outputSize_->setObjectName("aboutValue");
+    form->addRow(tr("Output size"), outputSize_);
     body->addLayout(form);
     body->addWidget(note(tr("The canvas size drives the compositor and the recording "
                             "resolution. Portrait and square canvases are supported; "
@@ -445,8 +562,24 @@ QWidget* SettingsDialog::buildVideoPage()
     });
     updateAspectLabel();
 
-    return pageShell(tr("Video"), tr("Canvas resolution and frame rate for the whole show."),
-        content);
+    QVBoxLayout* streamBody = nullptr;
+    auto* streamCard = makeCard(tr("STREAMING / SRT"), content, &streamBody);
+    auto* streamForm = makeForm();
+    streamUrl_ = new QLineEdit(streamCard);
+    streamUrl_->setPlaceholderText("rtmp://live.example.com/app/streamkey");
+    streamForm->addRow(tr("RTMP / SRT URL"), streamUrl_);
+    streamKey_ = new QLineEdit(streamCard);
+    streamKey_->setEchoMode(QLineEdit::Password);
+    streamKey_->setPlaceholderText(tr("Merged into the URL when set"));
+    streamForm->addRow(tr("Stream key"), streamKey_);
+    streamBody->addLayout(streamForm);
+    streamBody->addWidget(note(tr("The URL and key are stored in the project file. Use a "
+                                  "dedicated key when the project is shared."),
+        streamCard));
+    layout->addWidget(streamCard);
+
+    return pageShell(tr("Output / I / SRT"),
+        tr("Canvas, frame rate and the live stream destination."), content);
 }
 
 QWidget* SettingsDialog::buildAudioPage()
@@ -477,8 +610,8 @@ QWidget* SettingsDialog::buildAudioPage()
     inputs->setObjectName("aboutValue");
     form->addRow(tr("Devices"), inputs);
     deviceBody->addLayout(form);
-    deviceBody->addWidget(note(tr("The master meter reads this device. Pick a different system "
-                                  "default input in Windows to change it."),
+    deviceBody->addWidget(note(tr("The master meter reads the input chosen on Audio Output. "
+                                  "System default follows the Windows default input."),
         deviceCard));
     layout->addWidget(deviceCard);
 
@@ -509,7 +642,7 @@ QWidget* SettingsDialog::buildAudioPage()
         content);
 }
 
-QWidget* SettingsDialog::buildOutputPage()
+QWidget* SettingsDialog::buildRecordingPage()
 {
     auto* content = new QWidget;
     auto* layout = new QVBoxLayout(content);
@@ -526,6 +659,31 @@ QWidget* SettingsDialog::buildOutputPage()
     directoryRow->addWidget(recordingDirectory_, 1);
     directoryRow->addWidget(browse);
     recordForm->addRow(tr("Folder"), directoryRow);
+
+    recordingContainer_ = new QComboBox(recordCard);
+    recordingContainer_->addItem(tr("MP4 (H.264)"), "mp4");
+    recordingContainer_->addItem(tr("Matroska (H.264)"), "mkv");
+    recordForm->addRow(tr("Container"), recordingContainer_);
+
+    recordingBitrate_ = new QSpinBox(recordCard);
+    recordingBitrate_->setRange(500, 100000);
+    recordingBitrate_->setSingleStep(500);
+    recordingBitrate_->setValue(6000);
+    recordingBitrate_->setSuffix(" kbps");
+    recordForm->addRow(tr("Video Bitrate"), recordingBitrate_);
+    if (auto* label = recordForm->labelForField(recordingBitrate_)) {
+        addAdvanced(label);
+    }
+    addAdvanced(recordingBitrate_);
+
+    recordingFragmented_ = new QCheckBox(tr("Fault tolerant MP4 (survives an unclean stop)"),
+        recordCard);
+    recordForm->addRow(QString(), recordingFragmented_);
+    addAdvanced(recordingFragmented_);
+    connect(recordingContainer_, &QComboBox::currentIndexChanged, this, [this] {
+        recordingFragmented_->setEnabled(
+            recordingContainer_->currentData().toString() == "mp4");
+    });
     recordBody->addLayout(recordForm);
 
     const QString ffmpeg = Recorder::ffmpegPath();
@@ -536,26 +694,11 @@ QWidget* SettingsDialog::buildOutputPage()
     ffmpegLabel->setObjectName(ffmpeg.isEmpty() ? "settingsPageHint" : "aboutValue");
     ffmpegLabel->setWordWrap(true);
     recordBody->addWidget(ffmpegLabel);
-    recordBody->addWidget(note(tr("Recordings are H.264 MP4 at the canvas resolution and frame "
-                                  "rate."),
+    recordBody->addWidget(note(tr("Recordings are H.264 at the canvas resolution and frame "
+                                  "rate. Turn on advanced settings to change the bitrate or "
+                                  "use a fault tolerant MP4."),
         recordCard));
     layout->addWidget(recordCard);
-
-    QVBoxLayout* streamBody = nullptr;
-    auto* streamCard = makeCard(tr("STREAMING"), content, &streamBody);
-    auto* streamForm = makeForm();
-    streamUrl_ = new QLineEdit(streamCard);
-    streamUrl_->setPlaceholderText("rtmp://live.example.com/app/streamkey");
-    streamForm->addRow(tr("RTMP URL"), streamUrl_);
-    streamKey_ = new QLineEdit(streamCard);
-    streamKey_->setEchoMode(QLineEdit::Password);
-    streamKey_->setPlaceholderText(tr("Merged into the URL when set"));
-    streamForm->addRow(tr("Stream key"), streamKey_);
-    streamBody->addLayout(streamForm);
-    streamBody->addWidget(note(tr("The URL and key are stored in the project file. Use a "
-                                  "dedicated key when the project is shared."),
-        streamCard));
-    layout->addWidget(streamCard);
 
     connect(browse, &QPushButton::clicked, this, [this] {
         const QString directory = QFileDialog::getExistingDirectory(this,
@@ -565,8 +708,520 @@ QWidget* SettingsDialog::buildOutputPage()
         }
     });
 
-    return pageShell(tr("Output"), tr("Where recordings land and where the live stream goes."),
-        content);
+    return pageShell(tr("Recording"),
+        tr("Where recordings land and how the H.264 file is written."), content);
+}
+
+QWidget* SettingsDialog::buildExternalPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* externalBody = nullptr;
+    auto* externalCard = makeCard(tr("EXTERNAL OUTPUT"), content, &externalBody);
+    auto* externalForm = makeForm();
+    externalScreen_ = new QComboBox(externalCard);
+    externalScreen_->addItem(tr("Auto (second display)"), -1);
+    const auto screens = QGuiApplication::screens();
+    for (int index = 0; index < screens.size(); ++index) {
+        externalScreen_->addItem(tr("Display %1 · %2×%3")
+                                     .arg(index + 1)
+                                     .arg(screens[index]->geometry().width())
+                                     .arg(screens[index]->geometry().height()),
+            index);
+    }
+    externalForm->addRow(tr("Screen"), externalScreen_);
+    externalAlwaysOnTop_ = new QCheckBox(tr("Always on top"), externalCard);
+    externalForm->addRow(QString(), externalAlwaysOnTop_);
+    addAdvanced(externalAlwaysOnTop_);
+    externalHideCursor_ = new QCheckBox(tr("Hide the cursor"), externalCard);
+    externalHideCursor_->setChecked(true);
+    externalForm->addRow(QString(), externalHideCursor_);
+    addAdvanced(externalHideCursor_);
+    externalBody->addLayout(externalForm);
+    externalBody->addWidget(note(tr("The External button opens a borderless fullscreen "
+                                    "program feed on the chosen display. Use Output → External "
+                                    "Output, or press Ctrl+E."),
+        externalCard));
+    layout->addWidget(externalCard);
+
+    return pageShell(tr("External Output"),
+        tr("Fullscreen program feed for a second display or projector."), content);
+}
+
+QWidget* SettingsDialog::buildOptionsPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* inputBody = nullptr;
+    auto* inputCard = makeCard(tr("INPUT DEFAULTS"), content, &inputBody);
+    auto* form = makeForm();
+    defaultAlpha_ = new QCheckBox(tr("Treat new video files as having an alpha channel"),
+        inputCard);
+    form->addRow(QString(), defaultAlpha_);
+    defaultInterlaced_ = new QCheckBox(tr("Treat new video files as interlaced"), inputCard);
+    form->addRow(QString(), defaultInterlaced_);
+    autoAddToScene_ = new QCheckBox(tr("Add new inputs to the selected scene"), inputCard);
+    form->addRow(QString(), autoAddToScene_);
+    autoPreviewOnAdd_ = new QCheckBox(tr("Send new inputs to Preview"), inputCard);
+    form->addRow(QString(), autoPreviewOnAdd_);
+    inputBody->addLayout(form);
+    inputBody->addWidget(note(tr("These defaults apply to the Add Input dialog and to new "
+                                  "media files. Existing inputs keep their own settings."),
+        inputCard));
+    layout->addWidget(inputCard);
+
+    QVBoxLayout* workspaceBody = nullptr;
+    auto* workspaceCard = makeCard(tr("WORKSPACE"), content, &workspaceBody);
+    auto* workspaceForm = makeForm();
+    workspaceForm->addRow(tr("PlayList"),
+        note(tr("The PlayList button edits durations and starts the automatic rundown."),
+            workspaceCard));
+    workspaceForm->addRow(tr("MultiCorder"),
+        note(tr("Record several inputs at once to separate MP4 files from the footer."),
+            workspaceCard));
+    workspaceBody->addLayout(workspaceForm);
+    layout->addWidget(workspaceCard);
+
+    return pageShell(tr("Options"),
+        tr("Defaults for new inputs and the workspace tools that act on them."), content);
+}
+
+QWidget* SettingsDialog::buildPerformancePage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* renderBody = nullptr;
+    auto* renderCard = makeCard(tr("RENDERING"), content, &renderBody);
+    auto* form = makeForm();
+    previewFps_ = new QComboBox(renderCard);
+    previewFps_->addItem(tr("Follow project frame rate"), 0);
+    for (int fps : {15, 20, 24, 25, 30, 50, 60}) {
+        previewFps_->addItem(tr("%1 fps").arg(fps), fps);
+    }
+    form->addRow(tr("Preview refresh"), previewFps_);
+    thumbnailFps_ = new QSpinBox(renderCard);
+    thumbnailFps_->setRange(1, 30);
+    thumbnailFps_->setValue(5);
+    thumbnailFps_->setSuffix(" fps");
+    form->addRow(tr("Thumbnails"), thumbnailFps_);
+    renderBody->addLayout(form);
+    renderBody->addWidget(note(tr("Lower preview and thumbnail rates reduce CPU load on large "
+                                  "shows. Program output always runs at the project frame rate."),
+        renderCard));
+    layout->addWidget(renderCard);
+
+    return pageShell(tr("Performance"),
+        tr("Throttle previews and thumbnails without touching the programme output."), content);
+}
+
+QWidget* SettingsDialog::buildDecodersPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* decoderBody = nullptr;
+    auto* decoderCard = makeCard(tr("FFMPEG DECODERS"), content, &decoderBody);
+    auto* form = makeForm();
+    decoderHwAccel_ = new QComboBox(decoderCard);
+    decoderHwAccel_->addItem(tr("Automatic (software decode)"), "auto");
+    decoderHwAccel_->addItem(tr("Software only"), "none");
+    decoderHwAccel_->addItem(tr("D3D11VA"), "d3d11va");
+    decoderHwAccel_->addItem(tr("CUDA"), "cuda");
+    decoderHwAccel_->addItem(tr("DXVA2"), "dxva2");
+    decoderHwAccel_->addItem(tr("Intel Quick Sync"), "qsv");
+    form->addRow(tr("Hardware acceleration"), decoderHwAccel_);
+    decoderBody->addLayout(form);
+    const QString ffmpeg = Recorder::ffmpegPath();
+    auto* ffmpegLabel = new QLabel(ffmpeg.isEmpty()
+            ? tr("ffmpeg not found — Stream, DVD and MultiCorder are disabled")
+            : tr("ffmpeg: %1").arg(ffmpeg),
+        decoderCard);
+    ffmpegLabel->setObjectName(ffmpeg.isEmpty() ? "settingsPageHint" : "aboutValue");
+    ffmpegLabel->setWordWrap(true);
+    decoderBody->addWidget(ffmpegLabel);
+    decoderBody->addWidget(note(tr("Hardware acceleration applies to ffmpeg-backed inputs: "
+                                   "Stream / SRT, DVD and their decoder restarts."),
+        decoderCard));
+    layout->addWidget(decoderCard);
+
+    QVBoxLayout* runtimeBody = nullptr;
+    auto* runtimeCard = makeCard(tr("NDI RUNTIME"), content, &runtimeBody);
+    QString runtimePath;
+    const bool ndi = ndiRuntimeAvailable(&runtimePath);
+    auto* ndiState = new QLabel(ndi ? tr("Installed: %1").arg(runtimePath)
+                                    : tr("Not installed — NDI inputs show a placeholder"),
+        runtimeCard);
+    ndiState->setObjectName(ndi ? "aboutValue" : "settingsPageHint");
+    ndiState->setWordWrap(true);
+    runtimeBody->addWidget(ndiState);
+    runtimeBody->addWidget(note(tr("Mixvera loads the NDI 5/6 runtime from the standard NDI "
+                                   "Runtime installation or MIXVERA_NDI_RUNTIME. It never "
+                                   "bundles or redistributes the runtime."),
+        runtimeCard));
+    layout->addWidget(runtimeCard);
+
+    return pageShell(tr("Decoders"),
+        tr("Choose the ffmpeg decoder and inspect optional runtime dependencies."), content);
+}
+
+QWidget* SettingsDialog::buildAudioOutputPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* deviceBody = nullptr;
+    auto* deviceCard = makeCard(tr("DEVICES"), content, &deviceBody);
+    auto* form = makeForm();
+    audioInputDevice_ = new QComboBox(deviceCard);
+    audioInputDevice_->addItem(tr("System default input"), QString());
+    for (const QAudioDevice& device : QMediaDevices::audioInputs()) {
+        audioInputDevice_->addItem(device.description(), QString::fromUtf8(device.id()));
+    }
+    form->addRow(tr("Meter input"), audioInputDevice_);
+    audioOutputDevice_ = new QComboBox(deviceCard);
+    audioOutputDevice_->addItem(tr("System default output"), QString());
+    for (const QAudioDevice& device : QMediaDevices::audioOutputs()) {
+        audioOutputDevice_->addItem(device.description(), QString::fromUtf8(device.id()));
+    }
+    form->addRow(tr("Monitor output"), audioOutputDevice_);
+    audioMonitor_ = new QCheckBox(tr("Monitor the selected input on this output"), deviceCard);
+    form->addRow(QString(), audioMonitor_);
+    audioMonitorVolume_ = new QSpinBox(deviceCard);
+    audioMonitorVolume_->setRange(0, 100);
+    audioMonitorVolume_->setValue(100);
+    audioMonitorVolume_->setSuffix(" %");
+    form->addRow(tr("Monitor level"), audioMonitorVolume_);
+    deviceBody->addLayout(form);
+    deviceBody->addWidget(note(tr("Monitoring loops the chosen input to the chosen output. Use "
+                                  "headphones to avoid feedback."),
+        deviceCard));
+    layout->addWidget(deviceCard);
+
+    return pageShell(tr("Audio Output"),
+        tr("Choose the metered input and an optional monitoring output."), content);
+}
+
+QWidget* SettingsDialog::buildWebControllerPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* webBody = nullptr;
+    auto* webCard = makeCard(tr("HTTP REMOTE"), content, &webBody);
+    auto* form = makeForm();
+    webEnabled_ = new QCheckBox(tr("Enable the web controller"), webCard);
+    form->addRow(QString(), webEnabled_);
+    webPort_ = new QSpinBox(webCard);
+    webPort_->setRange(1024, 65535);
+    webPort_->setValue(8089);
+    form->addRow(tr("Port"), webPort_);
+    webAllowLan_ = new QCheckBox(tr("Allow other computers on the LAN"), webCard);
+    form->addRow(QString(), webAllowLan_);
+    auto* tokenRow = new QWidget(webCard);
+    auto* tokenLayout = new QHBoxLayout(tokenRow);
+    tokenLayout->setContentsMargins(0, 0, 0, 0);
+    webToken_ = new QLineEdit(tokenRow);
+    webToken_->setPlaceholderText(tr("Optional access token"));
+    auto* generate = new QPushButton(tr("Generate"), tokenRow);
+    tokenLayout->addWidget(webToken_, 1);
+    tokenLayout->addWidget(generate);
+    form->addRow(tr("Token"), tokenRow);
+    webBody->addLayout(form);
+    auto* address = new QLabel(webCard);
+    address->setObjectName("aboutValue");
+    address->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    const auto updateAddress = [this, address] {
+        const QString host = webAllowLan_->isChecked() ? firstLanAddress()
+                                                       : QStringLiteral("127.0.0.1");
+        address->setText(tr("Remote: http://%1:%2/?token=…").arg(host).arg(webPort_->value()));
+    };
+    connect(webPort_, &QSpinBox::valueChanged, this, updateAddress);
+    connect(webAllowLan_, &QCheckBox::toggled, this, updateAddress);
+    updateAddress();
+    webBody->addWidget(address);
+    webBody->addWidget(note(tr("The remote exposes /api/status, /api/cut, /api/auto, "
+                               "/api/input/<name>, /api/transition/<name>, /api/snapshot, "
+                               "/api/alert and a touch friendly control page. Send the token as "
+                               "?token=… or Authorization: Bearer … when one is set."),
+        webCard));
+    connect(generate, &QPushButton::clicked, this, [this] {
+        webToken_->setText(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    });
+    layout->addWidget(webCard);
+
+    return pageShell(tr("Web Controller"),
+        tr("Browser based switching and status for phones, tablets and second screens."), content);
+}
+
+QWidget* SettingsDialog::buildTallyPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* tallyBody = nullptr;
+    auto* tallyCard = makeCard(tr("TALLY OUTPUT"), content, &tallyBody);
+    auto* form = makeForm();
+    tallyEnabled_ = new QCheckBox(tr("Send tally changes"), tallyCard);
+    form->addRow(QString(), tallyEnabled_);
+    tallyProtocol_ = new QComboBox(tallyCard);
+    tallyProtocol_->addItem(tr("UDP"), "udp");
+    tallyProtocol_->addItem(tr("TCP"), "tcp");
+    tallyProtocol_->addItem(tr("Serial port"), "serial");
+    form->addRow(tr("Protocol"), tallyProtocol_);
+    tallyHost_ = new QLineEdit(tallyCard);
+    tallyHost_->setText(QStringLiteral("127.0.0.1"));
+    form->addRow(tr("Host"), tallyHost_);
+    tallyPort_ = new QSpinBox(tallyCard);
+    tallyPort_->setRange(1, 65535);
+    tallyPort_->setValue(9000);
+    form->addRow(tr("Port"), tallyPort_);
+    tallySerialPort_ = new QComboBox(tallyCard);
+    for (const QSerialPortInfo& port : QSerialPortInfo::availablePorts()) {
+        tallySerialPort_->addItem(tr("%1 — %2").arg(port.portName(), port.description()),
+            port.portName());
+    }
+    if (tallySerialPort_->count() == 0) {
+        tallySerialPort_->addItem(tr("No serial ports found"), QString());
+    }
+    form->addRow(tr("Serial port"), tallySerialPort_);
+    tallyBaud_ = new QComboBox(tallyCard);
+    for (int baud : {9600, 19200, 38400, 57600, 115200}) {
+        tallyBaud_->addItem(QString::number(baud), baud);
+    }
+    form->addRow(tr("Baud"), tallyBaud_);
+    tallyBody->addLayout(form);
+    auto* test = new QPushButton(tr("Send Test Tally"), tallyCard);
+    tallyBody->addWidget(test, 0, Qt::AlignLeft);
+    tallyBody->addWidget(note(tr("Messages are newline terminated: PROGRAM <input>, PREVIEW "
+                                  "<input>, CLEAR. MIDI and GPI tally hardware are not part of "
+                                  "this build."),
+        tallyCard));
+    connect(test, &QPushButton::clicked, this, [this] {
+        emit tallyTestRequested(QStringLiteral("PROGRAM 1\nPREVIEW 2\nCLEAR"));
+    });
+    connect(tallyProtocol_, &QComboBox::currentIndexChanged, this, [this] {
+        const bool serial = tallyProtocol_->currentData().toString() == "serial";
+        tallyHost_->setEnabled(!serial);
+        tallyPort_->setEnabled(!serial);
+        tallySerialPort_->setEnabled(serial);
+        tallyBaud_->setEnabled(serial);
+    });
+    layout->addWidget(tallyCard);
+
+    return pageShell(tr("Tally Lights"),
+        tr("Drive network or serial tally lamps from the program and preview buses."), content);
+}
+
+void SettingsDialog::addActivatorRow(const ActivatorRule& rule)
+{
+    if (!activatorTable_) {
+        return;
+    }
+    const int row = activatorTable_->rowCount();
+    activatorTable_->insertRow(row);
+    auto* enabled = new QCheckBox(activatorTable_);
+    enabled->setChecked(rule.enabled);
+    activatorTable_->setCellWidget(row, 0, enabled);
+    auto* event = new QComboBox(activatorTable_);
+    for (const char* value : {"program.changed", "preview.changed", "input.added",
+             "recording.started", "recording.stopped", "streaming.started",
+             "streaming.stopped", "replay.started", "alert.shown"}) {
+        event->addItem(QString::fromLatin1(value), QString::fromLatin1(value));
+    }
+    int eventIndex = event->findData(rule.event);
+    if (eventIndex < 0) {
+        event->addItem(rule.event, rule.event);
+        eventIndex = event->count() - 1;
+    }
+    event->setCurrentIndex(eventIndex);
+    activatorTable_->setCellWidget(row, 1, event);
+    auto* trigger = new QLineEdit(rule.triggerInput, activatorTable_);
+    trigger->setPlaceholderText(tr("Any input"));
+    activatorTable_->setCellWidget(row, 2, trigger);
+    auto* action = new QComboBox(activatorTable_);
+    for (const char* value : {"snapshot", "cut", "auto", "overlayOn", "overlayOff",
+             "startRecording", "stopRecording", "startStreaming", "stopStreaming", "replay",
+             "showAlert"}) {
+        action->addItem(QString::fromLatin1(value), QString::fromLatin1(value));
+    }
+    int actionIndex = action->findData(rule.action);
+    if (actionIndex < 0) {
+        action->addItem(rule.action, rule.action);
+        actionIndex = action->count() - 1;
+    }
+    action->setCurrentIndex(actionIndex);
+    activatorTable_->setCellWidget(row, 3, action);
+    auto* target = new QLineEdit(rule.targetInput, activatorTable_);
+    target->setPlaceholderText(tr("Input name"));
+    activatorTable_->setCellWidget(row, 4, target);
+    auto* layer = new QSpinBox(activatorTable_);
+    layer->setRange(1, 4);
+    layer->setValue(rule.layer);
+    activatorTable_->setCellWidget(row, 5, layer);
+}
+
+QWidget* SettingsDialog::buildActivatorsPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* body = nullptr;
+    auto* card = makeCard(tr("RULES"), content, &body);
+    activatorTable_ = new QTableWidget(card);
+    activatorTable_->setObjectName("activatorTable");
+    activatorTable_->setColumnCount(6);
+    activatorTable_->setHorizontalHeaderLabels({tr("On"), tr("Event"), tr("Trigger input"),
+        tr("Action"), tr("Target input"), tr("Layer")});
+    activatorTable_->verticalHeader()->setVisible(false);
+    activatorTable_->horizontalHeader()->setStretchLastSection(false);
+    activatorTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    activatorTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    activatorTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    activatorTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    activatorTable_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
+    activatorTable_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    activatorTable_->setMinimumHeight(220);
+    body->addWidget(activatorTable_);
+    auto* buttons = new QHBoxLayout;
+    auto* add = new QPushButton(tr("Add Rule"), card);
+    auto* remove = new QPushButton(tr("Remove"), card);
+    buttons->addWidget(add);
+    buttons->addWidget(remove);
+    buttons->addStretch();
+    body->addLayout(buttons);
+    body->addWidget(note(tr("Rules run after the event fires. Cut / Auto / Overlay actions "
+                             "target inputs by name; Snapshot writes to the recording folder."),
+        card));
+    connect(add, &QPushButton::clicked, this, [this] {
+        ActivatorRule rule;
+        addActivatorRow(rule);
+    });
+    connect(remove, &QPushButton::clicked, this, [this] {
+        const int row = activatorTable_->currentRow();
+        if (row >= 0) {
+            activatorTable_->removeRow(row);
+        }
+    });
+    layout->addWidget(card);
+
+    return pageShell(tr("Activators"),
+        tr("Event driven actions that fire switcher commands automatically."), content);
+}
+
+QWidget* SettingsDialog::buildScriptingPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* body = nullptr;
+    auto* card = makeCard(tr("JAVASCRIPT"), content, &body);
+    scriptText_ = new QPlainTextEdit(card);
+    scriptText_->setObjectName("scriptEditor");
+    scriptText_->setMinimumHeight(280);
+    QFont mono(QStringLiteral("Consolas"));
+    mono.setStyleHint(QFont::Monospace);
+    mono.setPixelSize(12);
+    scriptText_->setFont(mono);
+    body->addWidget(scriptText_);
+    auto* buttons = new QHBoxLayout;
+    auto* run = new QPushButton(tr("Run Script"), card);
+    auto* reset = new QPushButton(tr("Reset Example"), card);
+    buttons->addWidget(run);
+    buttons->addWidget(reset);
+    buttons->addStretch();
+    body->addLayout(buttons);
+    body->addWidget(note(tr("API: mixvera.cut(name), auto(name), preview(name), setTitle(name, "
+                             "text), overlay(name, layer, on), snapshot(), startRecording(), "
+                             "stopRecording(), startStreaming(), stopStreaming(), alert(text), "
+                             "log(message). Inputs can be addressed by name or id."),
+        card));
+    connect(run, &QPushButton::clicked, this, [this] {
+        emit scriptRunRequested(scriptText_->toPlainText());
+    });
+    connect(reset, &QPushButton::clicked, this, [this] {
+        scriptText_->setPlainText(defaultScriptText());
+    });
+    layout->addWidget(card);
+
+    return pageShell(tr("Scripting"),
+        tr("Run JavaScript against the live switcher without restarting the show."), content);
+}
+
+QWidget* SettingsDialog::buildAlertsPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* body = nullptr;
+    auto* card = makeCard(tr("ALERT TICKER"), content, &body);
+    auto* form = makeForm();
+    alertText_ = new QLineEdit(card);
+    alertText_->setPlaceholderText(tr("Message shown across the programme output"));
+    form->addRow(tr("Text"), alertText_);
+    alertDuration_ = new QSpinBox(card);
+    alertDuration_->setRange(1000, 120000);
+    alertDuration_->setSingleStep(1000);
+    alertDuration_->setValue(8000);
+    alertDuration_->setSuffix(" ms");
+    form->addRow(tr("Duration"), alertDuration_);
+    alertLayer_ = new QSpinBox(card);
+    alertLayer_->setRange(1, 4);
+    alertLayer_->setValue(4);
+    form->addRow(tr("Overlay layer"), alertLayer_);
+    alertColour_ = new QPushButton(card);
+    form->addRow(tr("Accent"), alertColour_);
+    body->addLayout(form);
+    auto* test = new QPushButton(tr("Show Test Alert"), card);
+    body->addWidget(test, 0, Qt::AlignLeft);
+    body->addWidget(note(tr("Alerts draw over the programme bus for the chosen duration and "
+                             "can also be fired from Scripting, Activators or the web remote."),
+        card));
+    const auto updateColour = [this] {
+        alertColour_->setText(alertColourValue_.name().toUpper());
+        alertColour_->setStyleSheet(
+            QStringLiteral("border-left:6px solid %1;").arg(alertColourValue_.name()));
+    };
+    alertColourValue_ = QColor("#ffcc33");
+    updateColour();
+    connect(alertColour_, &QPushButton::clicked, this, [this, updateColour] {
+        const QColor colour = QColorDialog::getColor(alertColourValue_, this, tr("Alert Colour"));
+        if (colour.isValid()) {
+            alertColourValue_ = colour;
+            updateColour();
+        }
+    });
+    connect(test, &QPushButton::clicked, this, [this] {
+        emit alertTestRequested(alertText_->text().isEmpty() ? tr("Mixvera alert")
+                                                             : alertText_->text(),
+            alertDuration_->value(), alertLayer_->value(), alertColourValue_);
+    });
+    layout->addWidget(card);
+
+    return pageShell(tr("Alerts"),
+        tr("Emergency and social messages drawn as a programme overlay."), content);
 }
 
 QWidget* SettingsDialog::buildShortcutsPage()
@@ -574,36 +1229,44 @@ QWidget* SettingsDialog::buildShortcutsPage()
     auto* content = new QWidget;
     auto* layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
 
     QVBoxLayout* body = nullptr;
     auto* card = makeCard(tr("KEYBOARD"), content, &body);
-    auto* grid = new QGridLayout;
-    grid->setHorizontalSpacing(18);
-    grid->setVerticalSpacing(8);
-    grid->setColumnStretch(1, 1);
 
-    int row = 0;
-    const auto add = [&](const QString& key, const QString& action) {
-        auto* keyLabel = new QLabel(key, card);
-        keyLabel->setObjectName("shortcutKey");
-        keyLabel->setAlignment(Qt::AlignCenter);
-        keyLabel->setMinimumWidth(112);
-        auto* actionLabel = new QLabel(action, card);
-        actionLabel->setObjectName("aboutValue");
-        grid->addWidget(keyLabel, row, 0, Qt::AlignLeft);
-        grid->addWidget(actionLabel, row, 1);
-        ++row;
-    };
-    add(QStringLiteral("Space"), tr("Cut preview to program"));
-    add(QStringLiteral("Enter"), tr("Run the selected transition"));
-    add(QStringLiteral("F11"), tr("Toggle fullscreen"));
-    add(QStringLiteral("Esc"), tr("Leave fullscreen"));
-    add(QStringLiteral("Ctrl+R"), tr("Start / stop recording"));
-    add(QStringLiteral("Ctrl+I"), tr("Add an input"));
-    add(QStringLiteral("Ctrl+S"), tr("Save the project"));
-    add(QStringLiteral("Ctrl+O"), tr("Open a project"));
-    add(QStringLiteral("Ctrl+Q"), tr("Quit Mixvera"));
-    body->addLayout(grid);
+    shortcutFinder_ = new QKeySequenceEdit(card);
+    shortcutFinder_->setObjectName("shortcutFinder");
+    shortcutFinder_->setMaximumWidth(260);
+    auto* findRow = new QHBoxLayout;
+    findRow->addWidget(new QLabel(tr("Find a shortcut"), card));
+    findRow->addWidget(shortcutFinder_);
+    findRow->addStretch();
+    body->addLayout(findRow);
+
+    shortcutTable_ = new QTableWidget(card);
+    shortcutTable_->setObjectName("shortcutTable");
+    shortcutTable_->setColumnCount(2);
+    shortcutTable_->setHorizontalHeaderLabels({tr("Action"), tr("Shortcut")});
+    shortcutTable_->verticalHeader()->setVisible(false);
+    shortcutTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    shortcutTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    shortcutTable_->setSelectionMode(QAbstractItemView::SingleSelection);
+    shortcutTable_->setAlternatingRowColors(true);
+    shortcutTable_->setMinimumHeight(260);
+    shortcutTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    shortcutTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    shortcutTable_->setColumnWidth(1, 220);
+    body->addWidget(shortcutTable_);
+
+    auto* reset = new QPushButton(tr("Reset to Defaults"), card);
+    reset->setObjectName("ghostButton");
+    auto* resetRow = new QHBoxLayout;
+    resetRow->addWidget(reset);
+    resetRow->addStretch();
+    body->addLayout(resetRow);
+    body->addWidget(note(tr("Changes apply when you press OK. Each key combination can only "
+                            "be assigned to one action."),
+        card));
     layout->addWidget(card);
 
     QVBoxLayout* mouseBody = nullptr;
@@ -620,9 +1283,213 @@ QWidget* SettingsDialog::buildShortcutsPage()
     mouseBody->addLayout(mouseForm);
     layout->addWidget(mouseCard);
 
-    return pageShell(tr("Shortcuts"), tr("Bindings that are active in this build. They are not "
-                                         "user-editable yet."),
+    connect(reset, &QPushButton::clicked, this, [this] {
+        for (std::size_t index = 0; index < shortcutEdits_.size(); ++index) {
+            shortcutEdits_[index]->setKeySequence(shortcutBindings_[index].defaultKey);
+        }
+    });
+    connect(shortcutFinder_, &QKeySequenceEdit::keySequenceChanged, this,
+        [this](const QKeySequence& sequence) {
+            if (sequence.isEmpty()) {
+                shortcutTable_->clearSelection();
+                return;
+            }
+            for (std::size_t index = 0; index < shortcutEdits_.size(); ++index) {
+                if (shortcutEdits_[index]->keySequence() == sequence) {
+                    shortcutTable_->selectRow(static_cast<int>(index));
+                    shortcutTable_->scrollToItem(
+                        shortcutTable_->item(static_cast<int>(index), 0));
+                    return;
+                }
+            }
+            shortcutTable_->clearSelection();
+        });
+
+    return pageShell(tr("Shortcuts"), tr("Edit the keyboard bindings used by the workspace."),
         content);
+}
+
+void SettingsDialog::setShortcuts(const std::vector<ShortcutBinding>& bindings)
+{
+    shortcutBindings_ = bindings;
+    shortcutEdits_.clear();
+    shortcutTable_->setRowCount(0);
+
+    for (std::size_t index = 0; index < shortcutBindings_.size(); ++index) {
+        const auto& binding = shortcutBindings_[index];
+        shortcutTable_->insertRow(static_cast<int>(index));
+        auto* label = new QTableWidgetItem(binding.label);
+        label->setData(Qt::UserRole, binding.action);
+        label->setToolTip(binding.action);
+        shortcutTable_->setItem(static_cast<int>(index), 0, label);
+
+        auto* edit = new QKeySequenceEdit(binding.key, shortcutTable_);
+        edit->setObjectName(QStringLiteral("shortcutEdit_") + binding.action);
+        shortcutEdits_.push_back(edit);
+        shortcutTable_->setCellWidget(static_cast<int>(index), 1, edit);
+    }
+}
+
+std::vector<ShortcutBinding> SettingsDialog::shortcuts() const
+{
+    std::vector<ShortcutBinding> result = shortcutBindings_;
+    for (std::size_t index = 0; index < result.size() && index < shortcutEdits_.size();
+         ++index) {
+        result[index].key = shortcutEdits_[index]->keySequence();
+    }
+    return result;
+}
+
+void SettingsDialog::setAppSettings(const AppSettings& settings)
+{
+    defaultAlpha_->setChecked(settings.defaultAlpha);
+    defaultInterlaced_->setChecked(settings.defaultInterlaced);
+    autoAddToScene_->setChecked(settings.autoAddToScene);
+    autoPreviewOnAdd_->setChecked(settings.autoPreviewOnAdd);
+
+    int previewIndex = previewFps_->findData(settings.previewFps);
+    if (previewIndex < 0) {
+        previewFps_->addItem(tr("%1 fps").arg(settings.previewFps), settings.previewFps);
+        previewIndex = previewFps_->count() - 1;
+    }
+    previewFps_->setCurrentIndex(previewIndex);
+    thumbnailFps_->setValue(settings.thumbnailFps);
+    int decoderIndex = decoderHwAccel_->findData(settings.decoderHwAccel);
+    if (decoderIndex < 0) {
+        decoderIndex = 0;
+    }
+    decoderHwAccel_->setCurrentIndex(decoderIndex);
+
+    const auto selectDevice = [this](QComboBox* box, const QString& id) {
+        int index = box->findData(id);
+        if (index < 0 && !id.isEmpty()) {
+            box->addItem(tr("Unavailable: %1").arg(id), id);
+            index = box->count() - 1;
+        }
+        box->setCurrentIndex(index < 0 ? 0 : index);
+    };
+    selectDevice(audioInputDevice_, settings.audioInputDevice);
+    selectDevice(audioOutputDevice_, settings.audioOutputDevice);
+    audioMonitor_->setChecked(settings.audioMonitor);
+    audioMonitorVolume_->setValue(settings.audioMonitorVolume);
+
+    webEnabled_->setChecked(settings.webControllerEnabled);
+    webPort_->setValue(settings.webControllerPort);
+    webAllowLan_->setChecked(settings.webControllerAllowLan);
+    webToken_->setText(settings.webControllerToken);
+
+    tallyEnabled_->setChecked(settings.tallyEnabled);
+    int protocolIndex = tallyProtocol_->findData(settings.tallyProtocol);
+    tallyProtocol_->setCurrentIndex(protocolIndex < 0 ? 0 : protocolIndex);
+    tallyHost_->setText(settings.tallyHost);
+    tallyPort_->setValue(settings.tallyPort);
+    int serialIndex = tallySerialPort_->findData(settings.tallySerialPort);
+    if (serialIndex < 0 && !settings.tallySerialPort.isEmpty()) {
+        tallySerialPort_->addItem(settings.tallySerialPort, settings.tallySerialPort);
+        serialIndex = tallySerialPort_->count() - 1;
+    }
+    if (serialIndex >= 0) {
+        tallySerialPort_->setCurrentIndex(serialIndex);
+    }
+    int baudIndex = tallyBaud_->findData(settings.tallyBaud);
+    if (baudIndex < 0) {
+        tallyBaud_->addItem(QString::number(settings.tallyBaud), settings.tallyBaud);
+        baudIndex = tallyBaud_->count() - 1;
+    }
+    tallyBaud_->setCurrentIndex(baudIndex);
+
+    activatorTable_->setRowCount(0);
+    for (const ActivatorRule& rule : settings.activators) {
+        addActivatorRow(rule);
+    }
+
+    scriptText_->setPlainText(settings.scriptText.isEmpty() ? defaultScriptText()
+                                                            : settings.scriptText);
+    alertText_->setText(settings.alertText);
+    alertDuration_->setValue(settings.alertDurationMs);
+    alertLayer_->setValue(settings.alertLayer);
+    alertColourValue_ = QColor(settings.alertColor);
+    if (!alertColourValue_.isValid()) {
+        alertColourValue_ = QColor("#ffcc33");
+    }
+    alertColour_->setText(alertColourValue_.name().toUpper());
+    alertColour_->setStyleSheet(
+        QStringLiteral("border-left:6px solid %1;").arg(alertColourValue_.name()));
+}
+
+AppSettings SettingsDialog::appSettings() const
+{
+    AppSettings settings;
+    settings.defaultAlpha = defaultAlpha_->isChecked();
+    settings.defaultInterlaced = defaultInterlaced_->isChecked();
+    settings.autoAddToScene = autoAddToScene_->isChecked();
+    settings.autoPreviewOnAdd = autoPreviewOnAdd_->isChecked();
+    settings.previewFps = previewFps_->currentData().toInt();
+    settings.thumbnailFps = thumbnailFps_->value();
+    settings.decoderHwAccel = decoderHwAccel_->currentData().toString();
+    settings.audioInputDevice = audioInputDevice_->currentData().toString();
+    settings.audioOutputDevice = audioOutputDevice_->currentData().toString();
+    settings.audioMonitor = audioMonitor_->isChecked();
+    settings.audioMonitorVolume = audioMonitorVolume_->value();
+
+    settings.webControllerEnabled = webEnabled_->isChecked();
+    settings.webControllerPort = webPort_->value();
+    settings.webControllerAllowLan = webAllowLan_->isChecked();
+    settings.webControllerToken = webToken_->text().trimmed();
+
+    settings.tallyEnabled = tallyEnabled_->isChecked();
+    settings.tallyProtocol = tallyProtocol_->currentData().toString();
+    settings.tallyHost = tallyHost_->text().trimmed();
+    settings.tallyPort = tallyPort_->value();
+    settings.tallySerialPort = tallySerialPort_->currentData().toString();
+    settings.tallyBaud = tallyBaud_->currentData().toInt();
+
+    for (int row = 0; row < activatorTable_->rowCount(); ++row) {
+        auto* enabled = qobject_cast<QCheckBox*>(activatorTable_->cellWidget(row, 0));
+        auto* event = qobject_cast<QComboBox*>(activatorTable_->cellWidget(row, 1));
+        auto* trigger = qobject_cast<QLineEdit*>(activatorTable_->cellWidget(row, 2));
+        auto* action = qobject_cast<QComboBox*>(activatorTable_->cellWidget(row, 3));
+        auto* target = qobject_cast<QLineEdit*>(activatorTable_->cellWidget(row, 4));
+        auto* layer = qobject_cast<QSpinBox*>(activatorTable_->cellWidget(row, 5));
+        if (!event || !action) {
+            continue;
+        }
+        ActivatorRule rule;
+        rule.enabled = !enabled || enabled->isChecked();
+        rule.event = event->currentData().toString();
+        rule.triggerInput = trigger ? trigger->text().trimmed() : QString();
+        rule.action = action->currentData().toString();
+        rule.targetInput = target ? target->text().trimmed() : QString();
+        rule.layer = layer ? layer->value() : 1;
+        settings.activators.append(rule);
+    }
+
+    settings.scriptText = scriptText_->toPlainText();
+    settings.alertText = alertText_->text();
+    settings.alertDurationMs = alertDuration_->value();
+    settings.alertLayer = alertLayer_->value();
+    settings.alertColor = alertColourValue_.name();
+    return settings;
+}
+
+void SettingsDialog::accept()
+{
+    QHash<QString, QString> owners;
+    for (const auto& binding : shortcuts()) {
+        if (binding.key.isEmpty()) {
+            continue;
+        }
+        const QString portable = binding.key.toString(QKeySequence::PortableText);
+        const auto it = owners.constFind(portable);
+        if (it != owners.constEnd()) {
+            QMessageBox::warning(this, tr("Shortcut Conflict"),
+                tr("%1 and %2 are both assigned to %3.")
+                    .arg(it.value(), binding.label, portable));
+            return;
+        }
+        owners.insert(portable, binding.label);
+    }
+    QDialog::accept();
 }
 
 QWidget* SettingsDialog::buildAboutPage()
@@ -638,7 +1505,7 @@ QWidget* SettingsDialog::buildAboutPage()
     headline->setObjectName("settingsPageTitle");
     aboutBody->addWidget(headline);
     aboutBody->addWidget(note(tr("Scene compositing, capture inputs, CUT / AUTO / T-Bar "
-                                 "transitions, a vMix style workspace and ffmpeg recording, "
+                                 "transitions, a broadcast style workspace and ffmpeg recording, "
                                  "built with Qt 6 Widgets."),
         aboutCard));
 
@@ -669,12 +1536,12 @@ QWidget* SettingsDialog::buildAboutPage()
     layout->addWidget(aboutCard);
 
     QVBoxLayout* creditBody = nullptr;
-    auto* creditCard = makeCard(tr("DESIGN REFERENCES"), content, &creditBody);
-    creditBody->addWidget(note(tr("The workspace borrows publicly observable layout and colour "
-                                  "roles from OBS Studio and vMix: preview on the left, program "
+    auto* creditCard = makeCard(tr("DESIGN NOTES"), content, &creditBody);
+    creditBody->addWidget(note(tr("The workspace keeps the conventions of professional "
+                                  "production switchers: preview on the left, program "
                                   "on the right, a vertical transition cluster, an input bar, a "
-                                  "dockable mixer and category based settings. No OBS or vMix "
-                                  "code, icons or resources are included."),
+                                  "dockable mixer and category based settings. All code, icons "
+                                  "and resources are original."),
         creditCard));
     layout->addWidget(creditCard);
 
@@ -684,6 +1551,13 @@ QWidget* SettingsDialog::buildAboutPage()
 void SettingsDialog::selectTheme(theme::ThemeId id, bool notify)
 {
     theme_ = id;
+    if (previewSwatch_ && programSwatch_) {
+        const theme::Palette& palette = theme::palette(id);
+        previewSwatch_->setStyleSheet(
+            QStringLiteral("background:%1;border:1px solid #000000;").arg(palette.preview));
+        programSwatch_->setStyleSheet(
+            QStringLiteral("background:%1;border:1px solid #000000;").arg(palette.program));
+    }
     for (auto& [cardId, card] : themeCards_) {
         const bool selected = cardId == id;
         if (card->property("selected").toBool() != selected) {
@@ -709,6 +1583,13 @@ void SettingsDialog::updateAspectLabel()
         return;
     }
     aspect_->setText(tr("%1:%2").arg(width_->value() / divisor).arg(height_->value() / divisor));
+    if (outputSize_) {
+        outputSize_->setText(tr("%1 × %2 · %3:%4")
+                .arg(width_->value())
+                .arg(height_->value())
+                .arg(width_->value() / divisor)
+                .arg(height_->value() / divisor));
+    }
 }
 
 void SettingsDialog::syncModeFromSize()
@@ -737,6 +1618,193 @@ void SettingsDialog::syncPresetFromSize()
     preset_->setCurrentIndex(-1);
 }
 
+void SettingsDialog::addAdvanced(QWidget* widget)
+{
+    if (widget) {
+        advancedWidgets_.push_back(widget);
+    }
+}
+
+void SettingsDialog::setAdvancedVisible(bool visible)
+{
+    for (QWidget* widget : advancedWidgets_) {
+        widget->setVisible(visible);
+    }
+}
+
+void SettingsDialog::exportSettings()
+{
+    const QString start = QDir(QStandardPaths::writableLocation(
+                                   QStandardPaths::DocumentsLocation))
+                              .filePath("mixvera-settings.json");
+    const QString path = QFileDialog::getSaveFileName(this, tr("Export Settings"), start,
+        tr("JSON settings (*.json)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QJsonObject canvas;
+    canvas.insert("width", width_->value());
+    canvas.insert("height", height_->value());
+    canvas.insert("fps", fps_->currentData().toInt());
+
+    QJsonObject recording;
+    recording.insert("directory", recordingDirectory_->text().trimmed());
+    recording.insert("container", recordingContainer_->currentData().toString());
+    recording.insert("bitrateKbps", recordingBitrate_->value());
+    recording.insert("fragmented", recordingFragmented_->isChecked());
+
+    QJsonObject external;
+    external.insert("screen", externalScreen_->currentData().toInt());
+    external.insert("alwaysOnTop", externalAlwaysOnTop_->isChecked());
+    external.insert("hideCursor", externalHideCursor_->isChecked());
+
+    QJsonObject stream;
+    stream.insert("url", streamUrl_->text().trimmed());
+    stream.insert("key", streamKey_->text().trimmed());
+
+    QJsonArray shortcuts;
+    for (std::size_t index = 0; index < shortcutEdits_.size(); ++index) {
+        QJsonObject entry;
+        entry.insert("action", shortcutBindings_[index].action);
+        entry.insert("key",
+            shortcutEdits_[index]->keySequence().toString(QKeySequence::PortableText));
+        shortcuts.append(entry);
+    }
+
+    QJsonObject root;
+    root.insert("theme", theme::themeKey(theme_));
+    root.insert("language", language_->currentData().toString());
+    root.insert("restoreSession", restoreSession_->isChecked());
+    root.insert("canvas", canvas);
+    root.insert("recording", recording);
+    root.insert("external", external);
+    root.insert("stream", stream);
+    root.insert("shortcuts", shortcuts);
+    root.insert("app", appSettings().toJson());
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QMessageBox::warning(this, tr("Export Settings"),
+            tr("Could not write %1.").arg(path));
+        return;
+    }
+    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    if (settingsStatus_) {
+        settingsStatus_->setText(tr("Exported %1").arg(QFileInfo(path).fileName()));
+    }
+}
+
+void SettingsDialog::importSettings()
+{
+    const QString start = QDir(QStandardPaths::writableLocation(
+                                   QStandardPaths::DocumentsLocation))
+                              .filePath("mixvera-settings.json");
+    const QString path = QFileDialog::getOpenFileName(this, tr("Import Settings"), start,
+        tr("JSON settings (*.json)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QMessageBox::warning(this, tr("Import Settings"),
+            tr("Could not read %1.").arg(path));
+        return;
+    }
+    QJsonParseError error{};
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        QMessageBox::warning(this, tr("Import Settings"),
+            tr("%1 is not a Mixvera settings file.").arg(QFileInfo(path).fileName()));
+        return;
+    }
+    const QJsonObject root = document.object();
+
+    selectTheme(theme::themeFromKey(root.value("theme").toString()), true);
+    setLanguage(root.value("language").toString());
+    restoreSession_->setChecked(root.value("restoreSession").toBool(true));
+
+    const QJsonObject canvas = root.value("canvas").toObject();
+    if (!canvas.isEmpty()) {
+        width_->setValue(canvas.value("width").toInt(width_->value()));
+        height_->setValue(canvas.value("height").toInt(height_->value()));
+        syncModeFromSize();
+        syncPresetFromSize();
+        const int fpsIndex = fps_->findData(canvas.value("fps").toInt(fps_->currentData().toInt()));
+        if (fpsIndex >= 0) {
+            fps_->setCurrentIndex(fpsIndex);
+        }
+        updateAspectLabel();
+    }
+
+    if (root.value("app").isObject()) {
+        AppSettings imported;
+        imported.fromJson(root.value("app").toObject());
+        setAppSettings(imported);
+    }
+
+    const QJsonObject recording = root.value("recording").toObject();
+    if (!recording.isEmpty()) {
+        recordingDirectory_->setText(recording.value("directory").toString());
+        const int container = recordingContainer_->findData(
+            recording.value("container").toString());
+        if (container >= 0) {
+            recordingContainer_->setCurrentIndex(container);
+        }
+        recordingBitrate_->setValue(recording.value("bitrateKbps").toInt(
+            recordingBitrate_->value()));
+        recordingFragmented_->setChecked(recording.value("fragmented").toBool(false));
+    }
+
+    const QJsonObject external = root.value("external").toObject();
+    if (!external.isEmpty()) {
+        const int screen = externalScreen_->findData(external.value("screen").toInt(-1));
+        externalScreen_->setCurrentIndex(screen < 0 ? 0 : screen);
+        externalAlwaysOnTop_->setChecked(external.value("alwaysOnTop").toBool(false));
+        externalHideCursor_->setChecked(external.value("hideCursor").toBool(true));
+    }
+
+    const QJsonObject stream = root.value("stream").toObject();
+    if (!stream.isEmpty()) {
+        streamUrl_->setText(stream.value("url").toString());
+        streamKey_->setText(stream.value("key").toString());
+    }
+
+    QHash<QString, int> shortcutIndex;
+    for (std::size_t index = 0; index < shortcutBindings_.size(); ++index) {
+        shortcutIndex.insert(shortcutBindings_[index].action, static_cast<int>(index));
+    }
+    for (const QJsonValue& value : root.value("shortcuts").toArray()) {
+        const QJsonObject entry = value.toObject();
+        const int index = shortcutIndex.value(entry.value("action").toString(), -1);
+        if (index >= 0 && index < static_cast<int>(shortcutEdits_.size())) {
+            shortcutEdits_[static_cast<std::size_t>(index)]->setKeySequence(
+                QKeySequence::fromString(entry.value("key").toString(),
+                    QKeySequence::PortableText));
+        }
+    }
+
+    if (settingsStatus_) {
+        settingsStatus_->setText(tr("Imported %1").arg(QFileInfo(path).fileName()));
+    }
+}
+
+void SettingsDialog::resetDefaults()
+{
+    selectTheme(theme::ThemeId::Charcoal, true);
+    setLanguage(QString());
+    restoreSession_->setChecked(true);
+    setValues(1920, 1080, 30, QStringLiteral("recordings"), QString(), QString(),
+        6000, QStringLiteral("mp4"), false);
+    setExternalOutput(-1, false, true);
+    for (std::size_t index = 0; index < shortcutEdits_.size(); ++index) {
+        shortcutEdits_[index]->setKeySequence(shortcutBindings_[index].defaultKey);
+    }
+    if (settingsStatus_) {
+        settingsStatus_->setText(tr("Defaults restored"));
+    }
+}
+
 theme::ThemeId SettingsDialog::theme() const
 {
     return theme_;
@@ -748,7 +1816,8 @@ void SettingsDialog::setTheme(theme::ThemeId id)
 }
 
 void SettingsDialog::setValues(int width, int height, int fps,
-    const QString& recordingDirectory, const QString& streamUrl, const QString& streamKey)
+    const QString& recordingDirectory, const QString& streamUrl, const QString& streamKey,
+    int recordingBitrateKbps, const QString& recordingContainer, bool recordingFragmented)
 {
     width_->setValue(width);
     height_->setValue(height);
@@ -757,6 +1826,11 @@ void SettingsDialog::setValues(int width, int height, int fps,
     const int index = fps_->findData(fps);
     fps_->setCurrentIndex(index < 0 ? fps_->findData(30) : index);
     recordingDirectory_->setText(recordingDirectory);
+    const int containerIndex = recordingContainer_->findData(recordingContainer);
+    recordingContainer_->setCurrentIndex(containerIndex < 0 ? 0 : containerIndex);
+    recordingBitrate_->setValue(recordingBitrateKbps);
+    recordingFragmented_->setChecked(recordingFragmented);
+    recordingFragmented_->setEnabled(recordingContainer_->currentData().toString() == "mp4");
     streamUrl_->setText(streamUrl);
     streamKey_->setText(streamKey);
     updateAspectLabel();
@@ -766,6 +1840,12 @@ int SettingsDialog::canvasWidth() const { return width_->value(); }
 int SettingsDialog::canvasHeight() const { return height_->value(); }
 int SettingsDialog::fps() const { return fps_->currentData().toInt(); }
 QString SettingsDialog::recordingDirectory() const { return recordingDirectory_->text().trimmed(); }
+int SettingsDialog::recordingBitrateKbps() const { return recordingBitrate_->value(); }
+QString SettingsDialog::recordingContainer() const
+{
+    return recordingContainer_->currentData().toString();
+}
+bool SettingsDialog::recordingFragmented() const { return recordingFragmented_->isChecked(); }
 
 QString SettingsDialog::streamUrl() const
 {
@@ -773,6 +1853,18 @@ QString SettingsDialog::streamUrl() const
 }
 
 QString SettingsDialog::streamKey() const { return streamKey_->text().trimmed(); }
+
+void SettingsDialog::setExternalOutput(int screenIndex, bool alwaysOnTop, bool hideCursor)
+{
+    const int index = externalScreen_->findData(screenIndex);
+    externalScreen_->setCurrentIndex(index < 0 ? 0 : index);
+    externalAlwaysOnTop_->setChecked(alwaysOnTop);
+    externalHideCursor_->setChecked(hideCursor);
+}
+
+int SettingsDialog::externalScreen() const { return externalScreen_->currentData().toInt(); }
+bool SettingsDialog::externalAlwaysOnTop() const { return externalAlwaysOnTop_->isChecked(); }
+bool SettingsDialog::externalHideCursor() const { return externalHideCursor_->isChecked(); }
 
 QString SettingsDialog::language() const
 {

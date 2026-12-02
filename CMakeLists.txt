@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(Mixvera
-    VERSION 0.6.0
+    VERSION 0.8.0
     DESCRIPTION "Mixvera professional live production switcher"
     LANGUAGES CXX)
 
@@ -13,7 +13,6 @@ set(CMAKE_AUTORCC ON)
 
 option(MIXVERA_BUILD_UI "Build the Qt Widgets frontend" ON)
 option(MIXVERA_BUILD_TESTS "Build unit tests" ON)
-option(MIXVERA_ENABLE_LIBOBS "Link against a real libobs installation" OFF)
 option(MIXVERA_ENABLE_WEBSOCKET "Build the WebSocket control surface" ON)
 
 add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -43,42 +42,53 @@ target_include_directories(mixvera_core PUBLIC
 add_library(mixvera_engine STATIC
     src/mixvera/engine/media_engine.cpp
 )
+target_compile_definitions(mixvera_engine PUBLIC MIXVERA_STUB_ENGINE=1)
 target_include_directories(mixvera_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(mixvera_engine PUBLIC mixvera_core)
 
-if(MIXVERA_ENABLE_LIBOBS)
-    find_package(libobs CONFIG REQUIRED)
-    target_compile_definitions(mixvera_engine PUBLIC MIXVERA_HAS_LIBOBS=1)
-    target_link_libraries(mixvera_engine PRIVATE libobs::libobs)
-else()
-    target_compile_definitions(mixvera_engine PUBLIC MIXVERA_STUB_ENGINE=1)
-endif()
-
 if(MIXVERA_BUILD_UI)
-    find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Multimedia ZlibPrivate)
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Multimedia ZlibPrivate
+        SerialPort Qml Network)
     add_library(mixvera_ui STATIC
         src/mixvera/ui/main_window.cpp
+        src/mixvera/ui/app_settings.cpp
+        src/mixvera/ui/alert_overlay.cpp
+        src/mixvera/ui/multicorder_dialog.cpp
+        src/mixvera/ui/script_runner.cpp
+        src/mixvera/ui/tally_service.cpp
+        src/mixvera/ui/web_controller.cpp
         src/mixvera/ui/stage_view.cpp
         src/mixvera/ui/transition_bar.cpp
         src/mixvera/ui/scene_panel.cpp
         src/mixvera/ui/input_panel.cpp
         src/mixvera/ui/mixer_panel.cpp
+        src/mixvera/ui/multiview_window.cpp
+        src/mixvera/ui/overlay_settings_dialog.cpp
+        src/mixvera/ui/program_output_window.cpp
         src/mixvera/ui/status_bar.cpp
         src/mixvera/ui/theme.cpp
         src/mixvera/ui/add_input_dialog.cpp
+        src/mixvera/ui/playlist_dialog.cpp
+        src/mixvera/ui/recording_info_dialog.cpp
         src/mixvera/ui/settings_dialog.cpp
         src/mixvera/ui/title_element_dialog.cpp
         src/mixvera/ui/media/source_providers.cpp
+        src/mixvera/ui/media/live_providers.cpp
+        src/mixvera/ui/media/ndi_runtime.cpp
+        src/mixvera/ui/media/replay_buffer.cpp
+        src/mixvera/ui/media/audio_monitor.cpp
         src/mixvera/ui/media/title_package.cpp
         src/mixvera/ui/media/qr_encoder.cpp
         src/mixvera/ui/media/chroma_key.cpp
+        src/mixvera/ui/media/input_effects.cpp
         src/mixvera/ui/media/compositor.cpp
         src/mixvera/ui/media/recorder.cpp
         src/mixvera/ui/media/audio_meter.cpp
         src/mixvera/ui/platform/win_capture.cpp
     )
     target_link_libraries(mixvera_ui PUBLIC
-        mixvera_core Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Multimedia Qt6::ZlibPrivate)
+        mixvera_core Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Multimedia Qt6::ZlibPrivate
+        Qt6::SerialPort Qt6::Qml Qt6::Network)
     if(WIN32)
         target_link_libraries(mixvera_ui PRIVATE user32)
     endif()

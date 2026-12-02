@@ -58,7 +58,7 @@ void StageView::paintEvent(QPaintEvent*)
     const QRectF bounds(full.left(), header.bottom() + 1.0, full.width(),
         std::max<qreal>(0.0, full.height() - headerHeight - 1.0));
 
-    // vMix uses a solid coloured title strip: orange for preview, green for
+    // A solid coloured title strip: orange for preview, green for
     // program. Keeping it outside the video area avoids covering the frame.
     const QColor accent = role_ == Role::Program ? QColor(p.program) : QColor(p.preview);
     painter.fillRect(header, accent);

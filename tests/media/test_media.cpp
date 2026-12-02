@@ -1,6 +1,7 @@
 #include "mixvera/core/domain_types.hpp"
 #include "mixvera/ui/media/chroma_key.hpp"
 #include "mixvera/ui/media/compositor.hpp"
+#include "mixvera/ui/media/input_effects.hpp"
 #include "mixvera/ui/media/recorder.hpp"
 #include "mixvera/ui/media/qr_encoder.hpp"
 #include "mixvera/ui/media/source_provider.hpp"
@@ -26,8 +27,8 @@ private slots:
     void windowEnumerationFindsWindows();
     void compositorRendersCapturedSource();
     void titleStylesRender();
-    void titlePackageRendersVmixTemplate();
-    void titlePackageRendersSinSamTemplate();
+    void titlePackageRendersInstalledTemplate();
+    void titlePackageRendersEnvPackage();
     void titlePackageOverridesElements();
     void titlePackageLoadsLooseXmlAndFolder();
     void titlePackageCentersWideVerticalDesign();
@@ -43,7 +44,12 @@ private slots:
     void chromaKeyRemovesBackdrop();
     void compositorChromaKeyShowsLowerLayers();
     void overlaysCompositeAboveBase();
+    void overlayPipGeometryOpacityAndBorder();
     void flyAndCubeTransitionsRender();
+    void photosSlideshowAdvances();
+    void imageSequencePlaysFrames();
+    void inputEffectsCropMirrorBorder();
+    void inputEffectsColourCorrection();
     void recorderWritesPlayableFile();
 };
 
@@ -160,27 +166,20 @@ void MediaTest::titleStylesRender()
     }
 }
 
-void MediaTest::titlePackageRendersVmixTemplate()
+void MediaTest::titlePackageRendersInstalledTemplate()
 {
-    const QString root = QStringLiteral("C:/Program Files (x86)/vMix/Titles");
-    if (!QDir(root).exists()) {
-        QSKIP("vMix title templates are not installed");
+    const QString root = qEnvironmentVariable("MIXVERA_PACKAGE_ROOT");
+    if (root.isEmpty() || !QDir(root).exists()) {
+        QSKIP("Set MIXVERA_PACKAGE_ROOT to a title package library to run this check");
     }
-    QString path = QDir(root).filePath(
-        QStringLiteral("GT Title/Title 1- Element Blue.gtzip"));
-    if (!QFileInfo::exists(path)) {
-        QDirIterator iterator(root, { QStringLiteral("*.gtzip") }, QDir::Files,
-            QDirIterator::Subdirectories);
-        while (iterator.hasNext()) {
-            const QString candidate = iterator.next();
-            if (candidate.contains(QStringLiteral("GT Title"))) {
-                path = candidate;
-                break;
-            }
-        }
+    QString path;
+    QDirIterator iterator(root, { QStringLiteral("*.gtzip") }, QDir::Files,
+        QDirIterator::Subdirectories);
+    if (iterator.hasNext()) {
+        path = iterator.next();
     }
-    if (!QFileInfo::exists(path)) {
-        QSKIP("No GT Title package found");
+    if (path.isEmpty() || !QFileInfo::exists(path)) {
+        QSKIP("No .gtzip package found under MIXVERA_PACKAGE_ROOT");
     }
 
     const mixvera::ui::TitlePackage package = mixvera::ui::TitlePackage::load(path);
@@ -211,11 +210,11 @@ void MediaTest::titlePackageRendersVmixTemplate()
     }
 }
 
-void MediaTest::titlePackageRendersSinSamTemplate()
+void MediaTest::titlePackageRendersEnvPackage()
 {
-    const QString path = qEnvironmentVariable("MIXVERA_SINSAM_PACKAGE");
+    const QString path = qEnvironmentVariable("MIXVERA_PACKAGE");
     if (path.isEmpty() || !QFileInfo::exists(path)) {
-        QSKIP("Set MIXVERA_SINSAM_PACKAGE to a SinSam .gtzip to run this compatibility check");
+        QSKIP("Set MIXVERA_PACKAGE to a .gtzip to run this compatibility check");
     }
     const mixvera::ui::TitlePackage package = mixvera::ui::TitlePackage::load(path);
     QVERIFY2(package.isValid(), qPrintable(path));
@@ -455,7 +454,7 @@ void MediaTest::titlePackageClockFormats()
 
 void MediaTest::qrEncodesRealMatrix()
 {
-    const QVector<QVector<bool>> modules = mixvera::ui::qrMatrix(QStringLiteral("vmix.com"));
+    const QVector<QVector<bool>> modules = mixvera::ui::qrMatrix(QStringLiteral("mixvera.app"));
     QCOMPARE(modules.size(), 21);
     for (int index = 0; index < 7; ++index) {
         // Three finder patterns: top-left, top-right and bottom-left.
@@ -466,10 +465,10 @@ void MediaTest::qrEncodesRealMatrix()
     }
     QVERIFY(!modules.at(1).at(1));
     QVERIFY(modules.at(3).at(3));
-    QCOMPARE(mixvera::ui::qrMatrix(QStringLiteral("vmix.com")), modules);
+    QCOMPARE(mixvera::ui::qrMatrix(QStringLiteral("mixvera.app")), modules);
 
     const QVector<QVector<bool>> chinese
-        = mixvera::ui::qrMatrix(QStringLiteral("芯像字幕包装"));
+        = mixvera::ui::qrMatrix(QStringLiteral("中文二维码包装"));
     QVERIFY(!chinese.isEmpty());
     QVERIFY(chinese.size() > 21);
     QVERIFY(mixvera::ui::qrMatrix(QString(300, QLatin1Char('x'))).isEmpty());
@@ -729,6 +728,70 @@ void MediaTest::overlaysCompositeAboveBase()
     QCOMPARE(QColor(clean.pixel(160, 90)).rgb(), QColor("#0000ff").rgb());
 }
 
+void MediaTest::overlayPipGeometryOpacityAndBorder()
+{
+    mixvera::core::InputDescriptor base;
+    base.id = "base";
+    base.name = "Base";
+    base.kind = mixvera::core::InputKind::Color;
+    base.params["color"] = "#0000ff";
+
+    mixvera::core::InputDescriptor overlay;
+    overlay.id = "overlay";
+    overlay.name = "Overlay";
+    overlay.kind = mixvera::core::InputKind::Color;
+    overlay.params["color"] = "#ff0000";
+
+    mixvera::ui::Compositor compositor;
+    compositor.setCanvasSize(QSize(320, 180));
+    const std::vector<mixvera::core::InputDescriptor> inputs{base, overlay};
+    compositor.refresh(inputs);
+    const QImage frame = compositor.renderInput(inputs, "base");
+
+    mixvera::core::OverlayLayer layer;
+    layer.layer = 1;
+    layer.inputId = "overlay";
+    layer.enabled = true;
+    layer.mode = mixvera::core::OverlayMode::PictureInPicture;
+    layer.x = 0.5F;
+    layer.y = 0.5F;
+    layer.width = 0.5F;
+    layer.height = 0.5F;
+
+    // The lower right quadrant is covered, the rest keeps the program.
+    const QImage pip = compositor.applyOverlays(frame, inputs, {layer});
+    QCOMPARE(QColor(pip.pixel(10, 10)).rgb(), QColor("#0000ff").rgb());
+    QCOMPARE(QColor(pip.pixel(155, 135)).rgb(), QColor("#0000ff").rgb());
+    QCOMPARE(QColor(pip.pixel(240, 135)).rgb(), QColor("#ff0000").rgb());
+    QCOMPARE(QColor(pip.pixel(310, 100)).rgb(), QColor("#ff0000").rgb());
+
+    // Half opacity blends the overlay with the program underneath.
+    layer.opacity = 0.5F;
+    const QImage blended = compositor.applyOverlays(frame, inputs, {layer});
+    const QColor mix(blended.pixel(240, 135));
+    QVERIFY2(mix.red() > 100 && mix.red() < 160, qPrintable(mix.name()));
+    QVERIFY2(mix.blue() > 100 && mix.blue() < 160, qPrintable(mix.name()));
+    QVERIFY2(mix.green() < 40, qPrintable(mix.name()));
+
+    // A border frames the PIP rectangle without covering its centre.
+    layer.opacity = 1.0F;
+    layer.borderWidth = 10;
+    layer.borderColor = "#ffffff";
+    const QImage bordered = compositor.applyOverlays(frame, inputs, {layer});
+    const QColor edge(bordered.pixel(162, 135));
+    QVERIFY2(edge.red() > 200 && edge.green() > 200 && edge.blue() > 200,
+        qPrintable(edge.name()));
+    QCOMPARE(QColor(bordered.pixel(240, 135)).rgb(), QColor("#ff0000").rgb());
+
+    // Zooming out leaves the program visible around the scaled overlay.
+    layer.borderWidth = 0;
+    layer.zoomX = 50.0F;
+    layer.zoomY = 50.0F;
+    const QImage zoomed = compositor.applyOverlays(frame, inputs, {layer});
+    QCOMPARE(QColor(zoomed.pixel(170, 100)).rgb(), QColor("#0000ff").rgb());
+    QCOMPARE(QColor(zoomed.pixel(240, 135)).rgb(), QColor("#ff0000").rgb());
+}
+
 void MediaTest::flyAndCubeTransitionsRender()
 {
     mixvera::ui::Compositor compositor;
@@ -749,6 +812,120 @@ void MediaTest::flyAndCubeTransitionsRender()
     }
 }
 
+void MediaTest::photosSlideshowAdvances()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QColor colours[] = {QColor(220, 40, 40), QColor(40, 200, 60), QColor(50, 80, 220)};
+    for (int index = 0; index < 3; ++index) {
+        QImage image(64, 36, QImage::Format_ARGB32);
+        image.fill(colours[index]);
+        QVERIFY(image.save(QDir(directory.path()).filePath(
+            QString("photo-%1.png").arg(index + 1))));
+    }
+
+    mixvera::core::InputDescriptor input;
+    input.id = "photos-test";
+    input.name = "Photos";
+    input.kind = mixvera::core::InputKind::Photos;
+    input.params["folder"] = directory.path().toStdString();
+    input.params["interval"] = "1";
+    input.params["loop"] = "0";
+
+    auto provider = mixvera::ui::createSourceProvider(input);
+    QVERIFY(provider != nullptr);
+    const QImage first = provider->frame();
+    QVERIFY(!first.isNull());
+    QVERIFY2(provider->detail().contains("/3"), qPrintable(provider->detail()));
+    QTest::qWait(1150);
+    const QImage second = provider->frame();
+    QVERIFY(!second.isNull());
+    QVERIFY(second != first);
+}
+
+void MediaTest::imageSequencePlaysFrames()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QColor colours[] = {QColor(230, 30, 30), QColor(30, 220, 30), QColor(30, 30, 230)};
+    for (int index = 0; index < 3; ++index) {
+        QImage image(48, 27, QImage::Format_ARGB32);
+        image.fill(colours[index]);
+        QVERIFY(image.save(QDir(directory.path()).filePath(
+            QString("frame-%1.png").arg(index + 1))));
+    }
+
+    mixvera::core::InputDescriptor input;
+    input.id = "sequence-test";
+    input.name = "Sequence";
+    input.kind = mixvera::core::InputKind::ImageSequence;
+    input.params["folder"] = directory.path().toStdString();
+    input.params["fps"] = "10";
+    input.params["loop"] = "0";
+
+    auto provider = mixvera::ui::createSourceProvider(input);
+    QVERIFY(provider != nullptr);
+    const QImage first = provider->frame();
+    QVERIFY(!first.isNull());
+    QTest::qWait(250);
+    const QImage last = provider->frame();
+    QVERIFY(!last.isNull());
+    QVERIFY(last != first);
+    QVERIFY2(provider->detail().contains("3/3"), qPrintable(provider->detail()));
+}
+
+void MediaTest::inputEffectsCropMirrorBorder()
+{
+    QImage source(8, 8, QImage::Format_ARGB32);
+    source.fill(QColor(200, 30, 30));
+
+    mixvera::ui::InputEffectsSettings crop;
+    crop.cropLeft = 50.0F;
+    const QImage cropped = mixvera::ui::applyInputEffects(source, crop);
+    QCOMPARE(cropped.width(), 4);
+    QCOMPARE(cropped.height(), 8);
+
+    QImage halves(8, 8, QImage::Format_ARGB32);
+    for (int y = 0; y < halves.height(); ++y) {
+        for (int x = 0; x < halves.width(); ++x) {
+            halves.setPixelColor(x, y, x < 4 ? QColor(255, 255, 255) : QColor(0, 0, 0));
+        }
+    }
+    mixvera::ui::InputEffectsSettings mirror;
+    mirror.mirror = true;
+    const QImage mirrored = mixvera::ui::applyInputEffects(halves, mirror);
+    QCOMPARE(qRed(mirrored.pixel(0, 0)), 0);
+    QCOMPARE(qRed(mirrored.pixel(7, 0)), 255);
+
+    QImage black(8, 8, QImage::Format_ARGB32);
+    black.fill(Qt::black);
+    mixvera::ui::InputEffectsSettings border;
+    border.borderWidth = 4;
+    border.borderColor = QColor(20, 220, 40);
+    const QImage bordered = mixvera::ui::applyInputEffects(black, border);
+    const QColor edge = bordered.pixelColor(4, 0);
+    QVERIFY2(edge.green() > edge.red() + 40, qPrintable(edge.name()));
+}
+
+void MediaTest::inputEffectsColourCorrection()
+{
+    QImage source(4, 4, QImage::Format_ARGB32);
+    source.fill(QColor(128, 128, 128));
+
+    mixvera::ui::InputEffectsSettings settings;
+    settings.brightness = 50;
+    const QImage brightened = mixvera::ui::applyInputEffects(source, settings);
+    QVERIFY(qRed(brightened.pixel(2, 2)) > 170);
+
+    QImage red(4, 4, QImage::Format_ARGB32);
+    red.fill(QColor(220, 40, 40));
+    mixvera::ui::InputEffectsSettings hue;
+    hue.hue = 120;
+    hue.saturation = 60;
+    const QImage tinted = mixvera::ui::applyInputEffects(red, hue);
+    QVERIFY(tinted.pixelColor(2, 2) != QColor(220, 40, 40));
+}
+
 void MediaTest::recorderWritesPlayableFile()
 {
     if (!mixvera::ui::Recorder::available()) {
@@ -760,8 +937,12 @@ void MediaTest::recorderWritesPlayableFile()
     const QString path = QDir(directory.path()).filePath("capture.mp4");
 
     mixvera::ui::Recorder recorder;
+    mixvera::ui::RecordingOptions options;
+    options.bitrateKbps = 1500;
+    options.fragmented = true;
     QString error;
-    QVERIFY2(recorder.startRecording(path, QSize(320, 180), 30, &error), qPrintable(error));
+    QVERIFY2(recorder.startRecording(path, QSize(320, 180), 30, options, &error),
+        qPrintable(error));
     QVERIFY(recorder.recording());
 
     QImage frame(320, 180, QImage::Format_ARGB32);

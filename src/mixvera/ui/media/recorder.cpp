@@ -87,6 +87,12 @@ bool Recorder::launch(QProcess*& process, const QStringList& arguments, const QS
 
 bool Recorder::startRecording(const QString& path, QSize size, int fps, QString* error)
 {
+    return startRecording(path, size, fps, RecordingOptions{}, error);
+}
+
+bool Recorder::startRecording(const QString& path, QSize size, int fps,
+    const RecordingOptions& options, QString* error)
+{
     if (recording()) {
         return true;
     }
@@ -106,7 +112,8 @@ bool Recorder::startRecording(const QString& path, QSize size, int fps, QString*
     size_ = size;
     fps_ = std::clamp(fps, 1, 120);
 
-    const QStringList arguments = {
+    const int bitrate = std::clamp(options.bitrateKbps, 500, 100000);
+    QStringList arguments = {
         "-hide_banner",
         "-loglevel", "error",
         "-f", "rawvideo",
@@ -117,10 +124,20 @@ bool Recorder::startRecording(const QString& path, QSize size, int fps, QString*
         "-an",
         "-c:v", encoderArgument(),
         "-preset", "veryfast",
+        "-b:v", QString("%1k").arg(bitrate),
+        "-maxrate", QString("%1k").arg(bitrate),
+        "-bufsize", QString("%1k").arg(bitrate * 2),
+        "-g", QString::number(std::max(1, fps_ * 2)),
         "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart",
-        "-y", path,
     };
+    if (options.container.compare("mkv", Qt::CaseInsensitive) == 0) {
+        arguments << "-f" << "matroska";
+    } else {
+        arguments << "-movflags"
+                  << (options.fragmented ? "+frag_keyframe+empty_moov+default_base_moof"
+                                         : "+faststart");
+    }
+    arguments << "-y" << path;
 
     if (!launch(recordProcess_, arguments, tr("Recording"), error)) {
         return false;
@@ -154,7 +171,7 @@ bool Recorder::startStreaming(const QString& url, QSize size, int fps, QString* 
     size_ = size;
     fps_ = std::clamp(fps, 1, 120);
 
-    const QStringList arguments = {
+    QStringList arguments = {
         "-hide_banner",
         "-loglevel", "error",
         "-f", "rawvideo",
@@ -170,9 +187,17 @@ bool Recorder::startStreaming(const QString& url, QSize size, int fps, QString* 
         "-maxrate", "4500k",
         "-bufsize", "9000k",
         "-pix_fmt", "yuv420p",
-        "-f", "flv",
-        url,
     };
+    if (url.startsWith("srt://", Qt::CaseInsensitive)
+        || url.startsWith("udp://", Qt::CaseInsensitive)
+        || url.startsWith("rist://", Qt::CaseInsensitive)) {
+        arguments << "-f" << "mpegts";
+    } else if (url.startsWith("rtsp://", Qt::CaseInsensitive)) {
+        arguments << "-f" << "rtsp" << "-rtsp_transport" << "tcp";
+    } else {
+        arguments << "-f" << "flv";
+    }
+    arguments << url;
 
     if (!launch(streamProcess_, arguments, tr("Streaming"), error)) {
         return false;

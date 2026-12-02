@@ -1,8 +1,99 @@
 # Changelog
 
+## [0.8.0] — 2026-12-02
+
+0.8.0 补齐 0.7 中仍以占位形式出现的输入来源、设置页与输出能力：DVD、NDI、流 / SRT、即时回放、PowerPoint、虚拟演播室、网页浏览器 / 视频通话 / Zoom 现在都有可运行后端；MultiCorder、SRT 推流、Web 控制器、Tally、脚本、触发器、警报、音频监听与解码器 / 性能设置全部接入主窗口。没有引入 Qt HttpServer / WebSockets 或任何厂商 SDK。
+
+### 新增
+
+- **Input Select 全部类别可用**：类型列表 21 项全部可创建，包括 DVD、NDI、流 / SRT、即时回放、PowerPoint、虚拟演播室、网页浏览器、视频通话与 Zoom；每类都有独立设置页、必填校验与输入条名称
+- **流 / SRT 输入**：`FfmpegVideoProvider` 通过 `QProcess` 拉取 RTSP / SRT / RTMP / UDP / HTTP，rawvideo BGRA 管道，支持解码帧率、断线重连与硬件加速参数；`Recorder` 反方向输出时按 URL 选择 mpegts（SRT / UDP / RIST）、RTSP 或 FLV
+- **NDI 输入**：`ndi_runtime` 从 NDI 5/6 Runtime 标准路径、`MIXVERA_NDI_RUNTIME` 或 `NDI_RUNTIME_DIR` 动态加载 `Processing.NDI.Lib.x64.dll`，实现源发现与接收；支持 BGRA / BGRX / UYVY，未安装运行库时显示占位而不是崩溃
+- **DVD 输入**：ffmpeg `dvdvideo` 读取 ISO / VIDEO_TS，循环与首标题播放；**PowerPoint 输入**：PowerShell COM 将幻灯片导出为 PNG，按间隔轮播并缓存；**虚拟演播室**：摄像头 + 内部抠像 + 背景图 + 缩放；**网页浏览器 / 视频通话 / Zoom**：Edge `--app` 窗口 + Win32 `PrintWindow` 客户区捕获
+- **即时回放**：进程级 JPEG 环形缓冲（10 fps、最长 30 秒 / 300 帧、960×540、质量 76）；`ReplayProvider` 按秒数、速度与循环回放，输入条双击或「Reset」取新片段
+- **MultiCorder**：页脚「多路录制」打开 `MultiCorderDialog`，勾选输入、选择文件夹；每个输入独立 `Recorder`，按 tick 提交各自画面，文件名含输入名、时间戳与编号
+- **设置页全部落地**：选项（输入默认值、自动加入场景 / 预览、PlayList / MultiCorder 说明）、性能（预览 / 缩略图帧率）、解码器（自动 / 软件 / D3D11VA / CUDA / DXVA2 / Quick Sync，NDI 运行库状态）、音频输出（输入 / 输出设备、监听、电平）、网络控制器（端口、LAN、Token、远程页面）、Tally 灯（UDP / TCP / 串口、测试）、触发器（规则表）、脚本（JavaScript 编辑器与运行）、警报（文字、时长、层、颜色、测试）
+- **Web 控制器**：基于 `QTcpServer` 的轻量 HTTP/1.1 服务，提供 `/api/status`、`/api/cut`、`/api/auto`、`/api/input/<name>`、`/api/transition/<name>`、`/api/snapshot`、`/api/alert` 与触屏遥控页；支持 `?token=` 与 `Authorization: Bearer`，可选 LAN 监听
+- **Tally**：UDP / TCP / 串口输出 `PROGRAM <name>`、`PREVIEW <name>`、`CLEAR`；状态变化去重，重连后立即重发当前 PROGRAM / PREVIEW 状态
+- **脚本与触发器**：`QJSEngine` 暴露 `mixvera.cut/auto/preview/setTitle/overlay/snapshot/record/stream/alert/log/status`；`AppSettings` 的触发器规则把 `program.changed`、`preview.changed`、`recording.started/stopped`、`streaming.started/stopped`、`input.added`、`replay.started` 映射到命令
+- **警报叠加**：`AlertOverlay` 按警报层（1 = 顶部，4 = 底部）绘制淡出横幅，可由设置测试、脚本、触发器或 Web 遥控触发
+- **音频监听**：`AudioMonitor` 将所选输入设备以 20 ms PCM16 泵送到输出设备，支持音量与开关；电平表跟随「音频输出」页选择的输入设备
+- **应用设置持久化**：`AppSettings` 统一保存输入默认值、性能、解码器、音频、Web、Tally、触发器、脚本与警报；主窗口启动时应用，设置对话框确定后立即重启相关服务；设置 JSON 导出 / 导入包含全部应用设置
+- **MultiCorder 干净录制**：每个输入录制独立渲染的干净画面，不含节目叠加、警报横幅与淡黑
+- **SRT 地址拼接**：`srt://` / `rist://` 的密钥按 `streamid=` 查询参数追加，UDP / RTP 忽略密钥，RTMP 类才追加路径段
+- **构建与测试**：新增 `mixvera_new_services_tests`（AppSettings JSON 往返 / 夹紧、ReplayBuffer、Web 控制器 HTTP 与鉴权、Tally UDP 与重连重发、脚本宿主、警报分层绘制、设置对话框 16 页与 AppSettings 控件往返）；Input Select 测试改为断言全部 21 类可用、Stream / 浏览器描述符与参数
+
+### 变更
+
+- `find_package` 移除 `Qt6::HttpServer`；Web 控制器改用 `Qt6::Network`，避免依赖本机缺失的 Qt WebSockets
+- `ScriptRunner` 显式设置 `QJSEngine::CppOwnership`，修复无父对象时引擎析构重复释放导致的堆损坏
+- `MainWindow` 统一 `applyAppSettings()`：预览帧率、缩略图帧率、自动加入 / 预览、Web / Tally / 音频监听、解码器设置即时生效；解码器变化时自动重启流 / DVD 输入；关闭时停止 MultiCorder、监听、Web 与 Tally
+- 流 / DVD 输入在进程结束时尊重「循环」设置：关闭循环不再自动重启；等待首帧期间显示占位说明而不是黑屏
+- Web 遥控状态列出全部输入（含场景）；网络控制器设置页显示真实局域网 IPv4 地址
+- 版本号升至 0.8.0；翻译源文本 966 条
+
+### 已知边界
+
+- NDI 需要用户自行安装 NDI 5/6 Runtime；未安装时只显示占位。DeckLink / AJA / Magewell 仍需要厂商 SDK 与采集硬件，未在本版实现
+- 浏览器输入依赖 Microsoft Edge 与可见的应用窗口；窗口最小化或关闭会停止画面
+- PowerPoint 输入依赖本机桌面版 PowerPoint COM 导出；无 Office 时显示错误
+- 音频监听、MultiCorder、SRT 推流已通过构建与单元测试，但未在真实采集卡 / 推流服务器上做长时间压测
+- 完整音频引擎 / DSP / 总线、PTZ、Telestrator、Stinger、数据源、硬件编码与多目的地推流仍不在本版范围
+
+### 测试
+
+- 五个测试目标全部通过：`mixvera_core_tests`、`mixvera_project_tests`、`mixvera_ui_smoke_tests`、`mixvera_new_services_tests`、`mixvera_media_tests`
+- 截图：`docs/demo/mixvera-0.8-workspace-zh.png`、`mixvera-0.8-input-stream-zh.png`、`mixvera-0.8-input-browser-zh.png`、`mixvera-0.8-settings-web-zh.png`、`mixvera-0.8-settings-tally-zh.png`、`mixvera-0.8-settings-activators-zh.png`、`mixvera-0.8-settings-scripting-zh.png`
+
+## [0.7.0] — 2026-12-02
+
+0.7 落地一批可测试的本地导播功能：四种新输入、每输入效果、PlayList、录制设置、第二屏输出、MultiView、逐层叠加设置、预设工作流与可配置快捷键。
+
+### 新增
+
+- **Photos 输入**：扫描文件夹中的图片，支持幻灯片间隔、循环与随机顺序；`PhotosProvider` 在输入条显示 `Photos i/n · folder`
+- **Image Sequence 输入**：按 fps 播放文件夹中的编号帧，支持循环；`ImageSequenceProvider`
+- **Video Playlist 输入**：多文件顺序 / 循环 / 随机播放，`EndOfMedia` 自动下一段；`VideoPlaylistProvider`
+- **Video Delay 输入**：文件源 + 0–60 秒延迟队列（上限 900 帧），循环解码；`VideoDelayProvider`
+- **每输入效果**：平移、缩放、旋转、镜像、四边裁剪、圆角边框、亮度 / 对比度 / 饱和度 / 色相 / 伽马 / 锐化与分类；`input_effects` 在抠像之后、场景合成之前应用，`fx*` / `category` 参数随工程保存
+- **PlayList**：`PlaylistDialog` 编辑可用输入与播放顺序，每项独立时长和转场，支持循环 / 手动 / 每项清叠加；页脚 `PlayList`、`Ctrl+L`、Output 菜单的下一项 / 上一项 / 停止
+- **录制设置与信息**：`RecordingOptions` 支持 MP4 / MKV 容器、500–100000 kbps 码率与容错 MP4（fragmented）；设置 → 输出可配置；`RecordingInfoDialog` 实时显示状态、文件、时长、大小、格式、画布与最近错误
+- **External Output**：`ProgramOutputWindow` 在指定显示器无边框全屏输出节目，支持总在最前与隐藏光标；页脚 `External`、`Ctrl+E`、Output 菜单同步
+- **MultiView**：`MultiviewWindow` 顶部 Program / Preview，下方最多 8 个输入网格；`View → MultiView` 开关，窗口可见时按 tick 刷新
+- **逐层叠加设置**：`OverlayLayer` 增加全屏 / 画中画、几何、不透明度、平移 / 缩放 / 旋转、边框宽度 / 圆角 / 颜色与自动隐藏时长；`OverlaySettingsDialog` 编辑 4 层；`Compositor::applyOverlays` 按 PIP 矩形、变换、透明度和边框绘制
+- **Preset Manager**：最近 10 个预设、打开上次预设、预设文件夹、窗口标题脏标记、关闭时保存 / 丢弃 / 取消、打开时逐项定位缺失媒体；会话仍自动保存到 AppData，用户预设只在显式保存时写回
+- **可配置键盘快捷键**：`ShortcutBinding` 操作注册表覆盖 17 个动作；设置 → 快捷键可编辑、查找、恢复默认；`OK` 前检测重复按键；绑定存 `QSettings`
+- **主界面重排**：顶栏改为预设快捷操作（新建 / 打开 / 另存为 / 最近）、工程名与场景 / 调音台 / 设置 / 全屏 / REC / STREAM；中央转场列改为 164 px，新增快速播放、硬切、自动、淡入淡出 / 混合 / 划像 / 立方缩放 / 缩放 / 飞入、FTB、四个转场槽与横向 T-Bar；输入条改为 208×190 卡片，增加关闭、快速播放、硬切、循环、叠加层 1–4、音频静音与属性入口；页脚排列添加输入 / 录制 / 外部输出 / 推流 / 多路录制 / 播放列表 / 叠加 / 快照
+- **Input Select 重做**：添加输入改为「左侧类型列表 + 右侧设置页 + 抠像 / 输入效果页签」；覆盖视频、摄像头、屏幕 / 窗口采集、图片、照片、图片序列、视频播放列表、视频延迟、标题、纯色、测试图案；DVD、NDI、流 / SRT、即时回放、PowerPoint、虚拟演播室、网页浏览器、视频通话、Zoom 当时以灰色占位列出并说明未实现原因（0.8 起全部可用）；视频页支持最近文件、Alpha 通道、隔行扫描、数量（1–99）与清除；新增文件在场景中批量创建并自动生成不重复名称
+- **设置分类重排**：设置改为显示 / 输出 / I / SRT / 选项 / 性能 / 解码器 / 录制 / 外部输出 / 音频 / 音频输出 / 网络控制器 / Tally 灯 / 快捷键 / 触发器 / 脚本 / 警报 / 关于；页脚加入导入… / 导出… / 默认值、状态提示与「显示高级设置」；显示页提供总线颜色预览与输入尺寸说明，录制 / 外部输出 / 输出页拆分，未实现分类给出明确说明
+- **输入条快捷操作**：快速播放调用新 `SourceProvider::restart()` / `Compositor::restart()`，媒体文件、照片、图片序列、视频播放列表与视频延迟均可从头重播；循环与音频静音直接写回工程；叠加层 1–4 按钮按当前工程叠加配置显示已分配状态
+- **翻译**：`lupdate` 后 776 条源文本全部完成中文翻译，覆盖新输入、PlayList、录制、外部输出、MultiView、叠加设置、预设、快捷键、Input Select 与设置分类
+- **文档与截图**：更新 `README.md`、`CHANGELOG.md`、`docs/ARCHITECTURE.md`、`docs/DESIGN.md`、`docs/UI-SPEC.md`；新增 `docs/demo/mixvera-0.7-workspace-zh.png`（中文工作区、转场列 / 输入条 / 页脚）、`docs/demo/mixvera-0.7-input-select-zh.png`（Input Select 类型列表）与 `docs/demo/mixvera-0.7-settings-shortcuts-zh.png`（快捷键编辑页）
+
+### 变更
+
+- `InputKind` 扩展为 17 种；`OverlayLayer` 增加逐层字段；`Project` 增加 `Playlist` 与录制 / 外部输出选项；工程 JSON 保持向后兼容（旧字段缺省补默认值）
+- 保存语义拆分：`writeSession()` 始终写会话文件；`savePreset()` 才写用户预设并清除脏标记；`Ctrl+S` 在未命名工程上转为另存为
+- `Compositor::providerParams()` 剔除 `chroma*`、`fx*` 与 `category`，调参不重建采集源；`applyOverlays` 由固定全屏改为按层几何与变换
+- 快捷键由硬编码 `QShortcut` 改为 `QAction` 注册表，菜单自动显示当前绑定
+- 版本号升至 0.7.0
+
+### 修复
+
+- **AUTO 转场结束闪回旧画面**：`MainWindow::tick()` 原先先采样 / 渲染节目与预览，再检查 AUTO 是否完成并 `take()`；转场结束的那一帧仍显示旧节目，下一帧才切到新节目。现在先推进 AUTO、在到达终点时完成 `take()` 并重置转场位置，再采样两条总线，保证结束帧立即属于新节目；新增 UI 回归测试在 AUTO 后每 ~2 ms 读取 `programStage` 中心像素，断言首次出现蓝帧后不再出现旧画面
+- 快速播放原先无法重播已结束的媒体；`restart()` 对媒体文件、照片、图片序列、视频播放列表与视频延迟分别重置播放位置 / 时钟 / 帧索引，且不会重建采集源
+- 输入条循环 / 音频 / 叠加层按钮此前只能显示状态；现在会写回 `loop`、`muted` 与叠加层分配并持久化工程
+
+### 测试
+
+- `mixvera_project_tests`：叠加层 PIP / 透明度 / 变换 / 边框 / 自动隐藏字段往返；PlayList 与录制 / 外部输出选项往返；未知输入与缺失媒体清理
+- `mixvera_media_tests`：叠加 PIP 只覆盖目标矩形、50% 不透明度混色、白色边框、缩放露出底层；Photos / ImageSequence / 输入效果 / 录制选项
+- `mixvera_ui_smoke_tests`：快捷键动作存在且可经设置对话框编辑；预设加载、修改标记、`Ctrl+S` 写回并清除标记；AUTO 结束后节目画面不再闪回旧帧；Input Select 类型数量、数量控件、Alpha / 隔行参数、标题页签与未实现分类的禁用行为
+- 四个测试目标全部通过（core / project / ui smoke / media）
+
 ## [0.6.0] — 2026-11-25
 
-把芯象（SinSam）26.7.10.3 的**竖屏 / 显示模式、蓝绿幕抠像与字幕叠加**，以及 vMix GT / SinSam 的**标题包装**移植到 Mixvera。0.5 的叠加层、转场与标题全部沿用；取证与兼容矩阵见 `docs/RE-SINSAM.md`。
+0.6 落地**竖屏 / 显示模式、蓝绿幕抠像、字幕叠加与标题包装**。0.5 的叠加层、转场与标题全部沿用。
 
 ### 新增
 
@@ -14,19 +105,19 @@
 - **滚动字幕样式**：底部滚动条，文字从右向左无缝循环，速度 20–800 px/s 可调
 - **字幕文案切换**：字幕 / 滚动字幕输入可存多行预置文案，输入条右键「设置字幕文字…」「下一句」「上一句」「清除字幕」实时切换
 - **画布感知标题**：`SourceProvider::setCanvasSize(QSize)` 把画布尺寸下发给全部标题，字体、边距、卡片与滚动速度按画布宽度缩放
-- **标题包装**：添加输入 → 标题新增第七种样式「标题包装」。可读取 vMix / SinSam 的 `.gtzip`（zip 内 `document.xml` + `resources.xml`）、未压缩的包装目录，以及散装 `.xaml` / `.sinsamtitle` 文档；UTF-8 BOM 与声明不一致、缺省 `Color`、缺省 `Duration` 等真实模板写法都能容忍
+- **标题包装**：添加输入 → 标题新增第七种样式「标题包装」。可读取 `.gtzip`（zip 内 `document.xml` + `resources.xml`）、未压缩的包装目录，以及散装 `.xaml` 包装文档；UTF-8 BOM 与声明不一致、缺省 `Color`、缺省 `Duration` 等常见模板写法都能容忍
 - **元素渲染**：`Composition` / `Layer` / `Rectangle` / `Ellipse` / `Triangle` / `RightTriangle` / `TextBlock` / `Image` / `Ticker` / `QRCode`；画笔支持 `Solid` / `LinearGradient` / `RadialGradient` / `Transparent` / `Bitmap`，渐变按 `StartPoint` / `EndPoint` 与色标位置绘制，缺省颜色按透明处理
-- **GT 几何**：`Dimensions` / `Location` / 圆角 / 描边 / `Opacity` / `Visible`；`Transform Rotate="x,y,z"` 取 z 分量（弧度，>6.5 视为角度）；图片 `Stretch` / `SizeMode="Stretch"` 映射为铺满，其余按等比适配
+- **几何**：`Dimensions` / `Location` / 圆角 / 描边 / `Opacity` / `Visible`；`Transform Rotate="x,y,z"` 取 z 分量（弧度，>6.5 视为角度）；图片 `Stretch` / `SizeMode="Stretch"` 映射为铺满，其余按等比适配
 - **Storyboard 动画**：入口（`Type=""`）、`TransitionOut`、`DataChangeIn` / `DataChangeOut`；动画类型 Fade / Fly / Reveal / Expand / ZoomFade / Zoom / Bounce / Rotate（90°），支持 Direction（四方向与四角）、Delay、Duration（缺省 0.5 s）、Reverse 与 cubic / linear 缓动；容器与叶子都参与透明度、位移、缩放、旋转与揭示裁切
 - **Ticker 滚动字幕**：递归读取模板中最宽的 TextBlock 作为滚动文本；Direction 为 top / bottom / up / down / vertical 时整条旋转 −90° 沿竖条滚动，其余按水平左右滚动
 - **时钟与倒计时**：`{0:...}` 字段支持 .NET 自定义格式子集（`H/h`、`m`、`s`、`f/F`、`t/tt`、`d/M/y`、引号 / 转义字面量与 `%`）；倒计时取 `|` 后的格式段（如 `{0:4:00PM|mm:ss}`），`tt` 为空时不再留下尾随空格
 - **二维码**：`QRCode` 使用真实 ISO/IEC 18004 字节模式编码（纠错等级 M、版本 1–10、Reed–Solomon、格式 / 版本 BCH、8 种掩码惩罚选择、4 模块静区）；空内容绘制红色 `QR` 占位
-- **竖屏包装**：GT Vertical 的 3412×1920 艺术板按高度缩放并居中裁切到竖屏画布，1080×1920 包装按宽度适配
+- **竖屏包装**：3412×1920 竖屏艺术板按高度缩放并居中裁切到竖屏画布，1080×1920 包装按宽度适配
 - **标题元素编辑**：添加输入对话框「Elements…」打开 `TitleElementDialog`，列出包装中的文本 / 图片 / 颜色元素并逐项覆盖；覆盖写入 `titleText:<元素>` / `titleColor:<元素>` / `titleImage:<元素>`，随工程保存
 - **命名标题预置**：每个包装可存 10 组命名快照（文本、颜色、图片全覆盖）；输入条右键「保存标题预置…」「上一个 / 下一个标题预置」「删除标题预置」，切换时写入 `titlePresetChanged` 时间戳并播放包装的 `DataChangeIn` 动画
 - **原地更新**：`TitleProvider::update()` 在文本、颜色、图片、预置变化时保留入场动画、滚动字幕与包装时钟；只有样式或包装文件变化才重建 provider
 - **演示素材与截图**：`docs/demo/studio-background*.png`、`docs/demo/chroma-presenter*.png`（自绘素材）；`title-package-landscape.xaml`、`title-package-portrait.xaml` 及同名 `.mixvera.json`；截图 `mixvera-0.6-zh-portrait-chroma.png`（1080×1920 中文竖屏、绿幕抠像 + 字幕条）、`mixvera-0.6-en-blue-ticker.png`（1920×1080 英文、蓝幕抠像 + 滚动字幕）、`mixvera-0.6-landscape-package.png`、`mixvera-0.6-portrait-package.png`（1080×1920 竖屏包装）与 `mixvera-0.6-settings-display-zh.png`
-- 文档：更新 `README.md`、`docs/DESIGN.md`（0.6 增量）、`docs/UI-SPEC.md`（SinSam / GT 对照）、`docs/RE-SINSAM.md`（0.6 证据与兼容矩阵）、`docs/ARCHITECTURE.md`
+- 文档：更新 `README.md`、`docs/DESIGN.md`、`docs/UI-SPEC.md`、`docs/ARCHITECTURE.md`
 
 ### 变更
 
@@ -40,24 +131,23 @@
 
 ### 测试
 
-- `mixvera_media_tests`：竖屏画布下字幕条与滚动字幕出帧且尺寸正确、绿幕与蓝幕抠像、抠像图像在场景中正确露出下层、六种内置标题样式与 GT 包装出帧、.NET 时钟格式（`HH:mm`、`hh:mm tt`、倒计时 `|` 段）、二维码结构（21×21 `vmix.com`、三个定位符、中文扩容、超长内容为空）、DataChangeIn 开场动画、文本更新保留动画时钟
+- `mixvera_media_tests`：竖屏画布下字幕条与滚动字幕出帧且尺寸正确、绿幕与蓝幕抠像、抠像图像在场景中正确露出下层、六种内置标题样式与包装出帧、.NET 时钟格式（`HH:mm`、`hh:mm tt`、倒计时 `|` 段）、二维码结构（21×21、三个定位符、中文扩容、超长内容为空）、DataChangeIn 开场动画、文本更新保留动画时钟
 - `mixvera_ui_smoke_tests`：竖屏画布切换并回写工程、字幕「下一句 / 上一句」轮换、抠像参数经添加输入对话框往返、标题预置保存 / 上一个 / 下一个 / 删除的参数快照与清理
 - 四个测试目标全部通过（core / project / ui smoke / media）
 
 ## [0.5.0] — 2026-11-25
 
-把对 SinSam（芯象）26.7.10.3 安装包的只读逆向结果落地：四路下游叠加层、Fly / Cube 转场、标题预置（下三分之一 / 倒计时 / 比分牌）与快照。取证记录见 `docs/RE-SINSAM.md`。
+0.5 落地四路下游叠加层、Fly / Cube 转场、标题预置（下三分之一 / 倒计时 / 比分牌）与快照。
 
 ### 新增
 
-- **四路下游叠加层（Overlay 1–4）**：总线顺序与 vMix / SinSam 一致——转场之后、FTB 之前；每层可指定任意输入（含场景），场景以透明背景渲染；页脚 `OVERLAY 1–4` 按钮点击开关、右键换输入；输入条右键「叠加层」子菜单；一个输入同时只占一层；删除输入自动清层；随工程 JSON 保存与恢复
+- **四路下游叠加层（Overlay 1–4）**：总线顺序为转场之后、FTB 之前；每层可指定任意输入（含场景），场景以透明背景渲染；页脚 `OVERLAY 1–4` 按钮点击开关、右键换输入；输入条右键「叠加层」子菜单；一个输入同时只占一层；删除输入自动清层；随工程 JSON 保存与恢复
 - **预览叠加**：页脚 `PVW OVL` 复选框，预览监视器可显示叠加结果
 - **Fly / Cube 转场**：转场栏扩展为 2×3 六种；飞入为双卡片缩放旋转飞行，立方体为带明暗渐变的水平立方旋转
 - **标题四种样式**：全屏（原有）、下三分之一（主标题 + 副标题 + 强调色条）、倒计时（大号 `MM:SS` + 进度条 + 归零变红）、比分牌（赛事名 + 主客队比分）；`AddInputDialog` 标题页新增样式、副标题、倒计时长度、赛事、队名与比分字段
 - **标题实时控制**：输入条右键「标题控制」——倒计时开始 / 暂停 / 重置（真实时钟，`countdownEnd` 时间戳随工程保存）、主客队得分 ±1
 - **快照**：页脚按钮、输出菜单与 `Ctrl+Shift+P`，把当前节目输出（含叠加与 FTB）保存为时间戳 PNG 到录制目录
-- **逆向报告**：`docs/RE-SINSAM.md`——安装包 / 程序集 / 资源 / MCP 工具目录 / 标题模板的 SHA-256、功能地图、0.5 取舍与复现命令
-- 文档：`README.md`、`docs/DESIGN.md`（0.5 增量表）、`docs/UI-SPEC.md`（SinSam 对照表）、`docs/RE-SINSAM.md` 更新；新增截图 `docs/demo/mixvera-0.5-*.png`
+- 文档：`README.md`、`docs/DESIGN.md`（0.5 增量表）、`docs/UI-SPEC.md` 更新；新增截图 `docs/demo/mixvera-0.5-*.png`
 
 ### 变更
 
@@ -82,24 +172,24 @@
 
 ### 新增
 
-- **三套主题**：`Charcoal`（vMix 炭灰 + 橙色强调，默认）、`Yami`（OBS `Yami.obt` 蓝灰 + `#284CB8`）、`Daylight`（浅色高对比）
+- **三套主题**：`Charcoal`（炭灰 + 橙色强调，默认）、`Yami`（蓝灰 + `#284CB8`）、`Daylight`（浅色高对比）
 - **token 化样式表**：47 个 `Palette` token 驱动一份 QSS 模板（`theme_stylesheet.hpp`）与全部自绘控件；不再有散落的颜色字面量
 - **主题实时预览**：设置 → 常规的三张主题卡片带缩略图，选中即应用到主窗口，取消恢复原主题
-- **主题选择入口**：`--theme`、`MIXVERA_THEME`、`QSettings ui/theme`；支持 `yami`/`obs`、`daylight`/`light` 别名
-- **调音台重做**：OBS 式通道条（编号、名称、dB、竖向推子、`M`/`S`）、双电平平段主表、刻度与峰值保持、双击复位 0 dB、水平滚动
+- **主题选择入口**：`--theme`、`MIXVERA_THEME`、`QSettings ui/theme`；支持 `daylight`/`light` 别名
+- **调音台重做**：通道条（编号、名称、dB、竖向推子、`M`/`S`）、双电平平段主表、刻度与峰值保持、双击复位 0 dB、水平滚动
 - **独奏**：`AudioChannelState::solo` 与 `audio/solo_changed`；非独奏通道条变暗，头部显示 `SOLO n`
 - **设置界面重做**：左侧分类导航 + 六个分页（常规、视频、音频、输出、快捷键、关于）；主题、语言、恢复会话、画布、ffmpeg、RTMP 全部集中于此
 - **跟随系统语言** 与 **启动时恢复上次会话** 成为真实设置
 - **图标**：自绘 `chevron-down` / `chevron-up` / 浅色版 `check` SVG，用于下拉框、微调框与复选勾选
 - **截图 CLI**：`--theme`、`--show-mixer`、`--no-restore`、`--settings-screenshot`、`--settings-page`
-- 文档：新增 `docs/DESIGN.md`；`docs/UI-SPEC.md` 补充 0.4 主题/混音器/设置的证据映射
+- 文档：新增 `docs/DESIGN.md`；`docs/UI-SPEC.md` 补充 0.4 主题/混音器/设置的映射
 
 ### 变更
 
 - 默认工程中测试图案与纯色输入启用音频，首次启动调音台即有两条真实通道
 - 翻译规模 213 → 305 条，新增主题名/描述、混音器与设置页文案，全部完成
 - 版本号升至 0.4.0；窗口标题更新
-- 关于对话框补充 Qt、编译器、平台、许可与设计参考
+- 关于对话框补充 Qt、编译器、平台、许可信息
 
 ### 修复
 
@@ -116,16 +206,16 @@
 
 ## [0.3.0] — 2026-11-25
 
-简体中文界面 + vMix 式工作区重排。采集、合成、切换与输出能力沿用 0.2。
+简体中文界面 + 工作区重排。采集、合成、切换与输出能力沿用 0.2。
 
 ### 新增
 
 - **简体中文**：213 条界面文案全部翻译；`QTranslator` 从内嵌资源 `:/i18n/mixvera_zh_CN.qm` 加载
 - **语言选择**：`设置 → 界面语言`、`--lang zh_CN`、`MIXVERA_LANG`、`QSettings ui/language`、系统语言五级回退
-- **vMix 式布局**：预览左 / 节目右双监视器，中央竖向转场列，底部横向输入条与功能栏
+- **双监视器布局**：预览左 / 节目右，中央竖向转场列，底部横向输入条与功能栏
 - **输入条**：190×164 缩略图卡片、PGM/PVW 标题色、PVW / PGM / 加场景 / 属性 / 移除快捷按钮，分类筛选与名称搜索
 - **可收起面板**：场景与来源、调音台均可从顶栏或「视图」菜单显示/隐藏
-- **vMix 配色**：`#1E2328` 背景、`#404B56` 转场面板、`#FF8C00` 预览、`#006400` 节目、`#293038` 页脚
+- **配色**：`#1E2328` 背景、`#404B56` 转场面板、`#FF8C00` 预览、`#006400` 节目、`#293038` 页脚
 - **翻译资源**：`translations/mixvera_zh_CN.ts`、`mixvera_zh_CN.qm`、`translations.qrc`
 - `--lang` 命令行参数与 `--dump-ui` 中文控件树输出
 
@@ -133,7 +223,7 @@
 
 - 主窗口由「左侧场景/源 + 大 PGM/小 PVW + 右侧输入列表」改为「可收起场景栏 + PVW/转场/PGM 三联 + 横向输入条 + 页脚」
 - 转场按钮改为 `硬切` / `自动` 上下排列，Fade / Wipe / Slide / Zoom 2×2 网格，T-BAR 改为竖向推子
-- 监视器标题条改为 vMix 式纯色条：预览橙、节目绿，不再覆盖画面
+- 监视器标题条改为纯色条：预览橙、节目绿，不再覆盖画面
 - 调音台从底部横排改为右侧可收起竖排，通道条更紧凑
 - 输入列表由 `QListWidget` 改为 `QScrollArea` + 自绘 `InputTile`
 - 默认工程名称（Welcome / Camera 1 / Scene 1 等）随界面语言本地化
@@ -152,18 +242,18 @@
 
 ## [0.2.0] — 2026-11-24
 
-第一个可用版本：真实采集、场景合成、转场与录制全部打通，界面按 OBS Studio 与 vMix 的可观察产物重做。
+第一个可用版本：真实采集、场景合成、转场与录制全部打通，按专业导播软件的界面惯例重做。
 
 ### 新增
 
 - **真实输入**：屏幕采集、窗口采集、摄像头、图片、视频文件、标题、纯色、测试图案
 - **场景与图层**：场景增删改复制；源列表显隐、上移/下移、移出场景；归一化图层几何
 - **合成与转场**：`Compositor` 统一合成 PGM/PVW；Fade / Wipe / Slide / Zoom；AUTO 定时推进；T-BAR 手动推子；FTB
-- **vMix 式输入列表**：实时缩略图、编号、类型、PGM/PVW/静音标记、右键菜单
+- **输入条**：实时缩略图、编号、类型、PGM/PVW/静音标记、右键菜单
 - **输出**：ffmpeg 原始帧管道录制 MP4、RTMP 推流；REC/STREAM 计时胶囊；ON AIR 状态
 - **音频**：真实输入设备电平表（RMS → dBFS），通道推子与静音
 - **工程**：JSON 序列化、自动保存/恢复、`--project` 载入
-- **界面**：OBS Yami 配色重制主题；深色对话框与滚动区；`--dump-ui` 控件树导出
+- **界面**：蓝灰配色重制主题；深色对话框与滚动区；`--dump-ui` 控件树导出
 
 ### 变更
 

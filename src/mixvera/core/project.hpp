@@ -13,6 +13,31 @@ struct ProjectOutputs {
     std::string recordingDirectory;
     std::string streamUrl;
     std::string streamKey;
+    int recordingBitrateKbps = 6000;
+    bool recordingFragmented = false;
+    std::string recordingContainer = "mp4";
+
+    /// Fullscreen program output. -1 picks the second display automatically.
+    int externalScreen = -1;
+    bool externalAlwaysOnTop = false;
+    bool externalHideCursor = true;
+};
+
+/// One entry of the PlayList: an input shown for a fixed time with
+/// its own transition.
+struct PlaylistItem {
+    std::string inputId;
+    int durationMs = 5000;
+    TransitionKind transition = TransitionKind::Fade;
+    int transitionDurationMs = 500;
+};
+
+struct Playlist {
+    std::string name = "Playlist";
+    std::vector<PlaylistItem> items;
+    bool loop = false;
+    bool manual = false;
+    bool clearOverlays = false;
 };
 
 /// Everything that has to survive a restart: sources, scene layouts, the
@@ -32,6 +57,8 @@ struct Project {
 
     /// Always four entries after normalization, layer 1 first.
     std::vector<OverlayLayer> overlays;
+
+    Playlist playlist;
 
     ProjectOutputs outputs;
 };

@@ -1,5 +1,6 @@
 #include "mixvera/ui/media/source_provider.hpp"
 
+#include "mixvera/ui/media/live_providers.hpp"
 #include "mixvera/ui/media/title_package.hpp"
 #include "mixvera/ui/platform/win_capture.hpp"
 
@@ -9,9 +10,13 @@
 #include <QColor>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QFont>
+#include <QImageReader>
+#include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QHash>
@@ -29,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <memory>
 
 #ifdef Q_OS_WIN
@@ -50,6 +56,56 @@ QString param(const core::InputDescriptor& input, const char* key,
         return fallback;
     }
     return QString::fromStdString(it->second);
+}
+
+bool boolParam(const core::InputDescriptor& input, const char* key, bool fallback)
+{
+    const QString value = param(input, key);
+    if (value.isEmpty()) {
+        return fallback;
+    }
+    return value == "1" || value.compare("true", Qt::CaseInsensitive) == 0;
+}
+
+int intParam(const core::InputDescriptor& input, const char* key, int fallback, int minimum,
+    int maximum)
+{
+    bool ok = false;
+    const int value = param(input, key).toInt(&ok);
+    return ok ? std::clamp(value, minimum, maximum) : fallback;
+}
+
+QFileInfoList imageFiles(const QString& folder)
+{
+    if (folder.isEmpty()) {
+        return {};
+    }
+    QDir directory(folder);
+    if (!directory.exists()) {
+        return {};
+    }
+    const QStringList filters = {"*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp", "*.gif"};
+    return directory.entryInfoList(filters, QDir::Files | QDir::Readable,
+        QDir::Name | QDir::IgnoreCase);
+}
+
+QStringList playlistFiles(const QString& value)
+{
+    QStringList files;
+    for (const QString& part : value.split(QRegularExpression("[\\r\\n|]"), Qt::SkipEmptyParts)) {
+        const QString trimmed = part.trimmed();
+        if (!trimmed.isEmpty()) {
+            files.append(trimmed);
+        }
+    }
+    return files;
+}
+
+QImage readImage(const QString& path)
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    return reader.read();
 }
 
 class TestPatternProvider final : public SourceProvider {
@@ -978,6 +1034,7 @@ class MediaFileProvider final : public SourceProvider {
 public:
     explicit MediaFileProvider(const core::InputDescriptor& input)
         : path_(param(input, "file"))
+        , loop_(boolParam(input, "loop", true))
     {
         sink_ = new QVideoSink();
         player_ = new QMediaPlayer();
@@ -998,7 +1055,7 @@ public:
             [this](QMediaPlayer::Error, const QString& message) { error_ = message; });
         if (!path_.isEmpty()) {
             player_->setSource(QUrl::fromLocalFile(path_));
-            player_->setLoops(QMediaPlayer::Infinite);
+            player_->setLoops(loop_ ? QMediaPlayer::Infinite : 1);
             player_->play();
         }
     }
@@ -1025,8 +1082,31 @@ public:
 
     bool ready() const override { return !latest_.isNull(); }
 
+    bool update(const core::InputDescriptor& input) override
+    {
+        const QString path = param(input, "file");
+        if (path != path_) {
+            return false;
+        }
+        const bool loop = boolParam(input, "loop", true);
+        if (loop != loop_) {
+            loop_ = loop;
+            player_->setLoops(loop_ ? QMediaPlayer::Infinite : 1);
+        }
+        return true;
+    }
+
+    void restart() override
+    {
+        if (player_) {
+            player_->setPosition(0);
+            player_->play();
+        }
+    }
+
 private:
     QString path_;
+    bool loop_ = true;
     QVideoSink* sink_ = nullptr;
     QMediaPlayer* player_ = nullptr;
     QAudioOutput* audio_ = nullptr;
@@ -1034,10 +1114,469 @@ private:
     QString error_;
 };
 
+class PhotosProvider final : public SourceProvider {
+public:
+    explicit PhotosProvider(const core::InputDescriptor& input)
+    {
+        apply(input);
+        clock_.start();
+    }
+
+    QImage frame() override
+    {
+        if (files_.isEmpty()) {
+            return {};
+        }
+        const qint64 now = clock_.elapsed();
+        if (current_.isNull() || now - lastAdvance_ >= intervalMs_) {
+            advance();
+        }
+        return current_;
+    }
+
+    QString detail() const override
+    {
+        if (files_.isEmpty()) {
+            return QStringLiteral("Photos: no images in %1").arg(folder_);
+        }
+        return QStringLiteral("Photos %1/%2 · %3")
+            .arg(index_ + 1)
+            .arg(files_.size())
+            .arg(folder_);
+    }
+
+    bool ready() const override { return !current_.isNull(); }
+
+    bool update(const core::InputDescriptor& input) override
+    {
+        const QString folder = param(input, "folder");
+        const int interval = intParam(input, "interval", 5, 1, 3600);
+        const bool loop = boolParam(input, "loop", true);
+        const bool shuffle = boolParam(input, "shuffle", false);
+        if (folder == folder_ && interval == intervalMs_ / 1000 && loop == loop_
+            && shuffle == shuffle_) {
+            return true;
+        }
+        folder_ = folder;
+        intervalMs_ = interval * 1000;
+        loop_ = loop;
+        shuffle_ = shuffle;
+        reload();
+        clock_.restart();
+        return true;
+    }
+
+    void restart() override
+    {
+        clock_.restart();
+        lastAdvance_ = 0;
+        reload();
+        advance();
+    }
+
+private:
+    void apply(const core::InputDescriptor& input)
+    {
+        folder_ = param(input, "folder");
+        intervalMs_ = intParam(input, "interval", 5, 1, 3600) * 1000;
+        loop_ = boolParam(input, "loop", true);
+        shuffle_ = boolParam(input, "shuffle", false);
+        reload();
+    }
+
+    void reload()
+    {
+        files_ = imageFiles(folder_);
+        index_ = -1;
+        current_ = QImage();
+        lastAdvance_ = 0;
+    }
+
+    void advance()
+    {
+        if (files_.isEmpty()) {
+            return;
+        }
+        lastAdvance_ = clock_.elapsed();
+        if (shuffle_ && files_.size() > 1) {
+            int next = index_;
+            while (next == index_) {
+                next = QRandomGenerator::global()->bounded(static_cast<int>(files_.size()));
+            }
+            index_ = next;
+        } else if (index_ + 1 < files_.size()) {
+            ++index_;
+        } else if (loop_) {
+            index_ = 0;
+        } else if (index_ < 0) {
+            index_ = 0;
+        } else {
+            return;
+        }
+        current_ = readImage(files_.at(index_).absoluteFilePath());
+    }
+
+    QString folder_;
+    QFileInfoList files_;
+    int index_ = -1;
+    int intervalMs_ = 5000;
+    bool loop_ = true;
+    bool shuffle_ = false;
+    QImage current_;
+    QElapsedTimer clock_;
+    qint64 lastAdvance_ = 0;
+};
+
+class ImageSequenceProvider final : public SourceProvider {
+public:
+    explicit ImageSequenceProvider(const core::InputDescriptor& input)
+    {
+        apply(input);
+        clock_.start();
+    }
+
+    QImage frame() override
+    {
+        if (files_.isEmpty()) {
+            return {};
+        }
+        const qint64 tick = clock_.elapsed() * fps_ / 1000;
+        const int count = static_cast<int>(files_.size());
+        const int index = loop_ ? static_cast<int>(tick % count)
+                                : std::min(static_cast<int>(tick), count - 1);
+        if (index != index_) {
+            index_ = index;
+            current_ = readImage(files_.at(index_).absoluteFilePath());
+        }
+        return current_;
+    }
+
+    QString detail() const override
+    {
+        if (files_.isEmpty()) {
+            return QStringLiteral("Image sequence: no images in %1").arg(folder_);
+        }
+        return QStringLiteral("Sequence %1/%2 · %3 fps")
+            .arg(index_ + 1)
+            .arg(files_.size())
+            .arg(fps_);
+    }
+
+    bool ready() const override { return !current_.isNull(); }
+
+    bool update(const core::InputDescriptor& input) override
+    {
+        const QString folder = param(input, "folder");
+        const int fps = intParam(input, "fps", 25, 1, 60);
+        const bool loop = boolParam(input, "loop", true);
+        if (folder == folder_ && fps == fps_ && loop == loop_) {
+            return true;
+        }
+        folder_ = folder;
+        fps_ = fps;
+        loop_ = loop;
+        reload();
+        clock_.restart();
+        return true;
+    }
+
+    void restart() override
+    {
+        clock_.restart();
+        index_ = -1;
+        current_ = QImage();
+    }
+
+private:
+    void apply(const core::InputDescriptor& input)
+    {
+        folder_ = param(input, "folder");
+        fps_ = intParam(input, "fps", 25, 1, 60);
+        loop_ = boolParam(input, "loop", true);
+        reload();
+    }
+
+    void reload()
+    {
+        files_ = imageFiles(folder_);
+        index_ = -1;
+        current_ = QImage();
+    }
+
+    QString folder_;
+    QFileInfoList files_;
+    int fps_ = 25;
+    bool loop_ = true;
+    int index_ = -1;
+    QImage current_;
+    QElapsedTimer clock_;
+};
+
+class VideoPlaylistProvider final : public SourceProvider {
+public:
+    explicit VideoPlaylistProvider(const core::InputDescriptor& input)
+    {
+        apply(input);
+        sink_ = new QVideoSink();
+        player_ = new QMediaPlayer();
+        audio_ = new QAudioOutput();
+        player_->setAudioOutput(audio_);
+        audio_->setVolume(0.0F);
+        player_->setVideoSink(sink_);
+        QObject::connect(sink_, &QVideoSink::videoFrameChanged, sink_,
+            [this](const QVideoFrame& frame) {
+                if (frame.isValid()) {
+                    const QImage image = frame.toImage();
+                    if (!image.isNull()) {
+                        latest_ = image;
+                    }
+                }
+            });
+        QObject::connect(player_, &QMediaPlayer::mediaStatusChanged, player_,
+            [this](QMediaPlayer::MediaStatus status) {
+                if (status == QMediaPlayer::EndOfMedia) {
+                    next();
+                }
+            });
+        QObject::connect(player_, &QMediaPlayer::errorOccurred, player_,
+            [this](QMediaPlayer::Error, const QString& message) { error_ = message; });
+        if (!files_.isEmpty()) {
+            start(0);
+        }
+    }
+
+    ~VideoPlaylistProvider() override
+    {
+        if (player_) {
+            player_->stop();
+            delete player_;
+        }
+        delete audio_;
+        delete sink_;
+    }
+
+    QImage frame() override { return latest_; }
+
+    QString detail() const override
+    {
+        if (!error_.isEmpty()) {
+            return error_;
+        }
+        if (files_.isEmpty()) {
+            return QStringLiteral("Video playlist: no files");
+        }
+        return QStringLiteral("%1 · %2/%3")
+            .arg(QFileInfo(files_.at(index_)).fileName())
+            .arg(index_ + 1)
+            .arg(files_.size());
+    }
+
+    bool ready() const override { return !latest_.isNull(); }
+
+    bool update(const core::InputDescriptor& input) override
+    {
+        const QStringList files = playlistFiles(param(input, "files"));
+        const bool loop = boolParam(input, "loop", true);
+        const bool shuffle = boolParam(input, "shuffle", false);
+        if (files == files_ && loop == loop_ && shuffle == shuffle_) {
+            return true;
+        }
+        files_ = files;
+        loop_ = loop;
+        shuffle_ = shuffle;
+        index_ = -1;
+        latest_ = QImage();
+        error_.clear();
+        if (files_.isEmpty()) {
+            player_->stop();
+        } else {
+            start(0);
+        }
+        return true;
+    }
+
+    void restart() override
+    {
+        if (!files_.isEmpty()) {
+            start(0);
+        }
+    }
+
+private:
+    void apply(const core::InputDescriptor& input)
+    {
+        files_ = playlistFiles(param(input, "files"));
+        loop_ = boolParam(input, "loop", true);
+        shuffle_ = boolParam(input, "shuffle", false);
+    }
+
+    void start(int index)
+    {
+        if (index < 0 || index >= files_.size()) {
+            return;
+        }
+        index_ = index;
+        error_.clear();
+        player_->setSource(QUrl::fromLocalFile(files_.at(index)));
+        player_->play();
+    }
+
+    void next()
+    {
+        if (files_.isEmpty()) {
+            return;
+        }
+        int index = index_;
+        if (shuffle_ && files_.size() > 1) {
+            while (index == index_) {
+                index = QRandomGenerator::global()->bounded(static_cast<int>(files_.size()));
+            }
+        } else if (index_ + 1 < files_.size()) {
+            ++index;
+        } else if (loop_) {
+            index = 0;
+        } else {
+            player_->stop();
+            return;
+        }
+        start(index);
+    }
+
+    QStringList files_;
+    int index_ = -1;
+    bool loop_ = true;
+    bool shuffle_ = false;
+    QVideoSink* sink_ = nullptr;
+    QMediaPlayer* player_ = nullptr;
+    QAudioOutput* audio_ = nullptr;
+    QImage latest_;
+    QString error_;
+};
+
+class VideoDelayProvider final : public SourceProvider {
+public:
+    explicit VideoDelayProvider(const core::InputDescriptor& input)
+    {
+        apply(input);
+        clock_.start();
+        sink_ = new QVideoSink();
+        player_ = new QMediaPlayer();
+        audio_ = new QAudioOutput();
+        player_->setAudioOutput(audio_);
+        audio_->setVolume(0.0F);
+        player_->setVideoSink(sink_);
+        QObject::connect(sink_, &QVideoSink::videoFrameChanged, sink_,
+            [this](const QVideoFrame& frame) {
+                if (!frame.isValid()) {
+                    return;
+                }
+                const QImage image = frame.toImage();
+                if (image.isNull()) {
+                    return;
+                }
+                frames_.emplace_back(clock_.elapsed(), image);
+                while (frames_.size() > 900) {
+                    frames_.pop_front();
+                }
+            });
+        QObject::connect(player_, &QMediaPlayer::errorOccurred, player_,
+            [this](QMediaPlayer::Error, const QString& message) { error_ = message; });
+        if (!path_.isEmpty()) {
+            player_->setSource(QUrl::fromLocalFile(path_));
+            player_->setLoops(QMediaPlayer::Infinite);
+            player_->play();
+        }
+    }
+
+    ~VideoDelayProvider() override
+    {
+        if (player_) {
+            player_->stop();
+            delete player_;
+        }
+        delete audio_;
+        delete sink_;
+    }
+
+    QImage frame() override
+    {
+        const qint64 now = clock_.elapsed();
+        while (!frames_.empty() && now - frames_.front().first >= delayMs_) {
+            latest_ = frames_.front().second;
+            frames_.pop_front();
+        }
+        return latest_;
+    }
+
+    QString detail() const override
+    {
+        if (!error_.isEmpty()) {
+            return error_;
+        }
+        return QStringLiteral("%1 · %2 s delay")
+            .arg(QFileInfo(path_).fileName())
+            .arg(delayMs_ / 1000);
+    }
+
+    bool ready() const override { return !latest_.isNull(); }
+
+    bool update(const core::InputDescriptor& input) override
+    {
+        const QString path = param(input, "file");
+        const int delay = intParam(input, "delaySeconds", 0, 0, 60);
+        if (path == path_ && delay == delayMs_ / 1000) {
+            return true;
+        }
+        path_ = path;
+        delayMs_ = delay * 1000;
+        frames_.clear();
+        latest_ = QImage();
+        error_.clear();
+        player_->stop();
+        if (!path_.isEmpty()) {
+            player_->setSource(QUrl::fromLocalFile(path_));
+            player_->setLoops(QMediaPlayer::Infinite);
+            player_->play();
+        }
+        return true;
+    }
+
+    void restart() override
+    {
+        clock_.restart();
+        frames_.clear();
+        latest_ = QImage();
+        if (player_) {
+            player_->setPosition(0);
+            player_->play();
+        }
+    }
+
+private:
+    void apply(const core::InputDescriptor& input)
+    {
+        path_ = param(input, "file");
+        delayMs_ = intParam(input, "delaySeconds", 0, 0, 60) * 1000;
+    }
+
+    QString path_;
+    int delayMs_ = 0;
+    std::deque<std::pair<qint64, QImage>> frames_;
+    QVideoSink* sink_ = nullptr;
+    QMediaPlayer* player_ = nullptr;
+    QAudioOutput* audio_ = nullptr;
+    QImage latest_;
+    QString error_;
+    QElapsedTimer clock_;
+};
+
 } // namespace
 
 std::unique_ptr<SourceProvider> createSourceProvider(const core::InputDescriptor& input)
 {
+    if (isLiveProviderKind(input.kind)) {
+        return createLiveProvider(input);
+    }
     switch (input.kind) {
     case core::InputKind::TestPattern:
         return std::make_unique<TestPatternProvider>(input);
@@ -1055,6 +1594,14 @@ std::unique_ptr<SourceProvider> createSourceProvider(const core::InputDescriptor
         return std::make_unique<CameraProvider>(input);
     case core::InputKind::MediaFile:
         return std::make_unique<MediaFileProvider>(input);
+    case core::InputKind::Photos:
+        return std::make_unique<PhotosProvider>(input);
+    case core::InputKind::ImageSequence:
+        return std::make_unique<ImageSequenceProvider>(input);
+    case core::InputKind::VideoPlaylist:
+        return std::make_unique<VideoPlaylistProvider>(input);
+    case core::InputKind::VideoDelay:
+        return std::make_unique<VideoDelayProvider>(input);
     default:
         return nullptr;
     }

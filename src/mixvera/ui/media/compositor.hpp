@@ -28,6 +28,8 @@ public:
 
     void sync(const std::vector<core::InputDescriptor>& inputs);
     void refresh(const std::vector<core::InputDescriptor>& inputs);
+    /// Restarts the provider for one input (Quick Play).
+    void restart(const std::string& id);
 
     QImage renderInput(const std::vector<core::InputDescriptor>& inputs,
         const std::string& id) const;

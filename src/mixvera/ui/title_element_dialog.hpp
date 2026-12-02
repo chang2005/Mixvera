@@ -19,8 +19,8 @@ class QTimer;
 
 namespace mixvera::ui {
 
-/// Editors for the named text, colour, image and ticker objects of a vMix or
-/// SinSam GT title package. The dialog owns a live preview and returns only the
+/// Editors for the named text, colour, image and ticker objects of a GT
+/// title package. The dialog owns a live preview and returns only the
 /// per-element overrides, leaving every untouched default in the package.
 class TitleElementDialog final : public QDialog {
     Q_OBJECT

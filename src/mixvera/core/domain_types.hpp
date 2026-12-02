@@ -15,11 +15,21 @@ enum class InputKind {
     Camera,
     Image,
     MediaFile,
+    Photos,
+    ImageSequence,
+    VideoPlaylist,
+    VideoDelay,
     Title,
     Color,
     Scene,
     DeckLink,
     Ndi,
+    Stream,
+    Dvd,
+    PowerPoint,
+    VirtualSet,
+    Browser,
+    Replay,
 };
 
 enum class TransitionKind {
@@ -32,13 +42,39 @@ enum class TransitionKind {
     Cube,
 };
 
+enum class OverlayMode {
+    Fullscreen,
+    PictureInPicture,
+};
+
 /// One downstream overlay channel. Overlays sit above the program bus (after
 /// the transition, before FTB) and survive scene changes until they are turned
-/// off, following the vMix / SinSam model.
+/// off, following the standard downstream key model.
 struct OverlayLayer {
     int layer = 1; ///< 1..4, 4 is on top
     std::string inputId;
     bool enabled = false;
+
+    OverlayMode mode = OverlayMode::Fullscreen;
+    /// Picture in picture rectangle, normalised to the canvas.
+    float x = 0.62F;
+    float y = 0.62F;
+    float width = 0.34F;
+    float height = 0.34F;
+    float opacity = 1.0F;
+
+    float panX = 0.0F;
+    float panY = 0.0F;
+    float zoomX = 100.0F;
+    float zoomY = 100.0F;
+    float rotate = 0.0F;
+
+    int borderWidth = 0;
+    int borderRadius = 0;
+    std::string borderColor = "#ffffff";
+
+    /// Auto-hide after this long; 0 keeps the overlay until it is toggled.
+    int durationMs = 0;
 };
 
 /// One layer inside a scene. Geometry is normalised to the canvas (0..1) so a

@@ -1,12 +1,14 @@
 #include "mixvera/ui/media/compositor.hpp"
 
 #include "mixvera/ui/media/chroma_key.hpp"
+#include "mixvera/ui/media/input_effects.hpp"
 
 #include <QLinearGradient>
 #include <QPainter>
 #include <QTransform>
 
 #include <algorithm>
+#include <cmath>
 
 namespace mixvera::ui {
 
@@ -20,7 +22,7 @@ std::map<std::string, std::string> providerParams(const core::InputDescriptor& i
 {
     std::map<std::string, std::string> params;
     for (const auto& [key, value] : input.params) {
-        if (key.compare(0, 6, "chroma") != 0) {
+        if (key.compare(0, 6, "chroma") != 0 && !inputEffectParam(key)) {
             params[key] = value;
         }
     }
@@ -117,6 +119,14 @@ void Compositor::sync(const std::vector<core::InputDescriptor>& inputs)
     }
 }
 
+void Compositor::restart(const std::string& id)
+{
+    const auto it = entries_.find(id);
+    if (it != entries_.end() && it->second.provider) {
+        it->second.provider->restart();
+    }
+}
+
 void Compositor::refresh(const std::vector<core::InputDescriptor>& inputs)
 {
     sync(inputs);
@@ -124,16 +134,20 @@ void Compositor::refresh(const std::vector<core::InputDescriptor>& inputs)
         if (!entry.provider) {
             continue;
         }
-        const QImage frame = entry.provider->frame();
+        QImage frame = entry.provider->frame();
         if (frame.isNull()) {
             continue;
         }
         const ChromaKeySettings chroma = chromaKeySettings(entry.descriptor);
-        if (chroma.enabled && inputSupportsChromaKey(entry.descriptor.kind)) {
-            frames_[id] = applyChromaKey(frame, chroma);
-        } else {
-            frames_[id] = frame;
+        if (chroma.enabled && inputSupportsChromaKey(entry.descriptor.kind)
+            && entry.descriptor.kind != core::InputKind::VirtualSet) {
+            frame = applyChromaKey(frame, chroma);
         }
+        const InputEffectsSettings effects = inputEffectsSettings(entry.descriptor);
+        if (effects.any()) {
+            frame = applyInputEffects(frame, effects);
+        }
+        frames_[id] = frame;
     }
 }
 
@@ -260,8 +274,51 @@ QImage Compositor::applyOverlays(const QImage& base,
         if (image.isNull()) {
             continue;
         }
-        painter.setOpacity(1.0);
-        drawCover(painter, image, QRectF(QPointF(0, 0), QSizeF(canvas_)));
+
+        const QRectF full(QPointF(0, 0), QSizeF(canvas_));
+        const QRectF target = overlay->mode == core::OverlayMode::PictureInPicture
+            ? QRectF(overlay->x * canvas_.width(), overlay->y * canvas_.height(),
+                  overlay->width * canvas_.width(), overlay->height * canvas_.height())
+            : full;
+
+        painter.save();
+        painter.setOpacity(std::clamp(overlay->opacity, 0.0F, 1.0F));
+        if (std::abs(overlay->panX) > 0.01F || std::abs(overlay->panY) > 0.01F
+            || std::abs(overlay->zoomX - 100.0F) > 0.01F
+            || std::abs(overlay->zoomY - 100.0F) > 0.01F
+            || std::abs(overlay->rotate) > 0.01F) {
+            QTransform transform;
+            transform.translate(target.center().x()
+                    + overlay->panX / 100.0 * target.width(),
+                target.center().y() + overlay->panY / 100.0 * target.height());
+            transform.rotate(overlay->rotate);
+            transform.scale(overlay->zoomX / 100.0, overlay->zoomY / 100.0);
+            transform.translate(-target.center().x(), -target.center().y());
+            painter.setTransform(transform);
+        }
+        drawCover(painter, image, target);
+        painter.restore();
+
+        if (overlay->borderWidth > 0) {
+            QColor colour(QString::fromStdString(overlay->borderColor));
+            if (!colour.isValid()) {
+                colour = QColor(Qt::white);
+            }
+            const qreal width = std::min<qreal>(overlay->borderWidth,
+                std::min(target.width(), target.height()) / 2.0);
+            painter.setOpacity(1.0);
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(QPen(colour, width));
+            const QRectF borderRect = target.adjusted(width / 2.0, width / 2.0,
+                -width / 2.0, -width / 2.0);
+            const qreal radius = std::min<qreal>(overlay->borderRadius,
+                std::min(borderRect.width(), borderRect.height()) / 2.0);
+            if (radius > 0.0) {
+                painter.drawRoundedRect(borderRect, radius, radius);
+            } else {
+                painter.drawRect(borderRect);
+            }
+        }
     }
     return canvas;
 }

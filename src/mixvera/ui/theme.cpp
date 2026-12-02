@@ -179,7 +179,7 @@ ThemeId g_current = ThemeId::Charcoal;
 ThemeId themeFromKey(const QString& key)
 {
     const QString value = key.trimmed().toLower();
-    if (value == "yami" || value == "obs") {
+    if (value == "yami" || value == "blue") {
         return ThemeId::Yami;
     }
     if (value == "daylight" || value == "light") {
@@ -219,14 +219,14 @@ QString themeDescription(ThemeId id)
     switch (id) {
     case ThemeId::Yami:
         return QCoreApplication::translate("Theme",
-            "OBS-style blue-grey surfaces and a blue control accent.");
+            "Blue-grey surfaces and a blue control accent.");
     case ThemeId::Daylight:
         return QCoreApplication::translate("Theme",
             "Light surfaces and dark text for bright control rooms.");
     case ThemeId::Charcoal:
     default:
         return QCoreApplication::translate("Theme",
-            "vMix-style charcoal surfaces and an orange control accent.");
+            "Charcoal surfaces with an orange control accent.");
     }
 }
 

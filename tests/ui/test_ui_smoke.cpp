@@ -17,14 +17,20 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QSlider>
+#include <QSpinBox>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -35,6 +41,7 @@ private slots:
     void initTestCase();
     void defaultProjectIsLoaded();
     void cutAndAuto();
+    void autoTransitionDoesNotFlashOldProgram();
     void tbarCompletesTransition();
     void monitorsReceiveFrames();
     void inputListShowsEverySource();
@@ -43,7 +50,10 @@ private slots:
     void snapshotWritesPng();
     void portraitCanvasSwitches();
     void settingsExposeDisplayModes();
+    void shortcutActionsAreEditable();
+    void presetSaveTracksModifiedState();
     void titlePackageControlsRoundTrip();
+    void addInputSelectCoversAllCategories();
     void titleElementDialogEditsText();
     void titlePresetsApplySnapshots();
     void subtitleActionsStepPresets();
@@ -94,6 +104,46 @@ void UiSmokeTest::cutAndAuto()
     QVERIFY(autoButton->isEnabled());
     QCOMPARE(QString::fromStdString(switcher().state().programInputId), QString("scene-1"));
     QCOMPARE(QString::fromStdString(switcher().state().previewInputId), QString("scene-2"));
+}
+
+void UiSmokeTest::autoTransitionDoesNotFlashOldProgram()
+{
+    mixvera::ui::MainWindow window(false);
+    window.show();
+    QTest::qWait(150);
+
+    auto* program = window.findChild<mixvera::ui::StageView*>("programStage");
+    auto* autoButton = window.findChild<QPushButton*>("autoButton");
+    auto* duration = window.findChild<QSpinBox*>("transitionDuration");
+    QVERIFY(program != nullptr);
+    QVERIFY(autoButton != nullptr);
+    QVERIFY(duration != nullptr);
+    duration->setValue(100);
+
+    // Scene 1 is SMPTE bars; scene 2 is the blue colour scene. Watch every
+    // rendered program frame while AUTO runs. Once the blue program appears,
+    // the old bars frame must never come back for a single tick.
+    autoButton->click();
+    QElapsedTimer clock;
+    clock.start();
+    bool sawBlue = false;
+    bool flashedOldFrame = false;
+    while (clock.elapsed() < 600) {
+        QTest::qWait(2);
+        const QImage frame = program->frame();
+        if (frame.isNull() || frame.width() < 4 || frame.height() < 4) {
+            continue;
+        }
+        const QColor centre = frame.pixelColor(frame.width() / 2, frame.height() / 2);
+        const bool blue = centre.blue() > centre.red() + 40;
+        if (blue) {
+            sawBlue = true;
+        } else if (sawBlue) {
+            flashedOldFrame = true;
+        }
+    }
+    QVERIFY(sawBlue);
+    QVERIFY(!flashedOldFrame);
 }
 
 void UiSmokeTest::tbarCompletesTransition()
@@ -252,6 +302,73 @@ void UiSmokeTest::settingsExposeDisplayModes()
     QCOMPARE(mode->currentData().toString(), QStringLiteral("landscape"));
 }
 
+void UiSmokeTest::shortcutActionsAreEditable()
+{
+    mixvera::ui::MainWindow window(false);
+    auto* save = window.findChild<QAction*>("shortcut_project.save");
+    QVERIFY(save != nullptr);
+    QCOMPARE(save->shortcut(), QKeySequence(QKeySequence::Save));
+    auto* cut = window.findChild<QAction*>("shortcut_switch.cut");
+    QVERIFY(cut != nullptr);
+    QCOMPARE(cut->shortcut(), QKeySequence(Qt::Key_Space));
+    const auto liveBindings = window.shortcutBindings();
+    QVERIFY(liveBindings.size() >= 10);
+    QCOMPARE(liveBindings.front().action, QStringLiteral("project.new"));
+
+    mixvera::ui::SettingsDialog dialog;
+    std::vector<mixvera::ui::ShortcutBinding> bindings{
+        {"project.save", "Save project", QKeySequence(QKeySequence::Save),
+            QKeySequence(QKeySequence::Save)},
+        {"switch.cut", "Cut", QKeySequence(Qt::Key_Space), QKeySequence(Qt::Key_Space)},
+    };
+    dialog.setShortcuts(bindings);
+    auto* edit = dialog.findChild<QKeySequenceEdit*>("shortcutEdit_project.save");
+    QVERIFY(edit != nullptr);
+    edit->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Shift+S")));
+
+    const auto edited = dialog.shortcuts();
+    QCOMPARE(static_cast<int>(edited.size()), 2);
+    QCOMPARE(edited[0].key, QKeySequence(QStringLiteral("Ctrl+Shift+S")));
+    QCOMPARE(edited[1].key, QKeySequence(Qt::Key_Space));
+}
+
+void UiSmokeTest::presetSaveTracksModifiedState()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = QDir(directory.path()).filePath("PresetCheck.json");
+
+    mixvera::core::Project project = mixvera::core::makeDefaultProject();
+    project.name = "PresetCheck";
+    QVERIFY(mixvera::core::saveProjectFile(project, path.toStdString()));
+
+    QSettings settings;
+    const QVariant oldRecent = settings.value("presets/recent");
+    const QVariant oldLast = settings.value("presets/last");
+
+    mixvera::ui::MainWindow window(false);
+    window.show();
+    QVERIFY(window.loadProject(path));
+    QVERIFY(!window.isWindowModified());
+    QVERIFY(window.windowTitle().contains(QStringLiteral("PresetCheck")));
+
+    window.setCanvasSize(1280, 720, true);
+    QVERIFY(window.isWindowModified());
+
+    auto* save = window.findChild<QAction*>("shortcut_project.save");
+    QVERIFY(save != nullptr);
+    save->trigger();
+    QVERIFY(!window.isWindowModified());
+
+    mixvera::core::Project reloaded;
+    QVERIFY(mixvera::core::loadProjectFile(reloaded, path.toStdString()));
+    QCOMPARE(reloaded.canvasWidth, 1280);
+    QCOMPARE(reloaded.canvasHeight, 720);
+
+    settings.setValue("presets/recent", oldRecent);
+    settings.setValue("presets/last", oldLast);
+}
+
 void UiSmokeTest::titlePackageControlsRoundTrip()
 {
     mixvera::ui::AddInputDialog dialog;
@@ -302,6 +419,106 @@ void UiSmokeTest::titlePackageControlsRoundTrip()
     QCOMPARE(param("titleText:Headline"), QStringLiteral("HELLO"));
     QCOMPARE(param("titleColor:Headline"), QStringLiteral("#ff0000"));
     QCOMPARE(param("titleImage:Logo"), QStringLiteral("C:/logo.png"));
+}
+
+void UiSmokeTest::addInputSelectCoversAllCategories()
+{
+    mixvera::ui::AddInputDialog dialog;
+    auto* categories = dialog.findChild<QListWidget*>("inputCategoryList");
+    auto* count = dialog.findChild<QSpinBox*>("inputCountSpin");
+    auto* file = dialog.findChild<QLineEdit*>("inputFile");
+    auto* alpha = dialog.findChild<QCheckBox*>("inputAlpha");
+    auto* interlaced = dialog.findChild<QCheckBox*>("inputInterlaced");
+    auto* tabs = dialog.findChild<QTabWidget*>("inputDetailsTabs");
+    auto* buttons = dialog.findChild<QDialogButtonBox*>();
+    QVERIFY(categories != nullptr);
+    QVERIFY(count != nullptr);
+    QVERIFY(file != nullptr);
+    QVERIFY(alpha != nullptr);
+    QVERIFY(interlaced != nullptr);
+    QVERIFY(tabs != nullptr);
+    QVERIFY(buttons != nullptr);
+    QVERIFY(categories->count() >= 20);
+    QCOMPARE(count->value(), 1);
+
+    // Video mode carries the source options file inputs expect.
+    categories->setCurrentRow(0);
+    QCOMPARE(tabs->currentIndex(), 0);
+    QVERIFY(tabs->isTabEnabled(0));
+    file->setText(QStringLiteral("C:/media/clip.mp4"));
+    alpha->setChecked(true);
+    interlaced->setChecked(true);
+    count->setValue(3);
+    auto descriptor = dialog.descriptor();
+    QCOMPARE(descriptor.kind, mixvera::core::InputKind::MediaFile);
+    const auto param = [&descriptor](const char* key) {
+        const auto it = descriptor.params.find(key);
+        return it == descriptor.params.end() ? QString() : QString::fromStdString(it->second);
+    };
+    QCOMPARE(param("file"), QStringLiteral("C:/media/clip.mp4"));
+    QCOMPARE(param("alpha"), QStringLiteral("1"));
+    QCOMPARE(param("interlaced"), QStringLiteral("1"));
+    QCOMPARE(dialog.count(), 3);
+
+    // Camera and other sources do not leak the file-only options.
+    categories->setCurrentRow(1);
+    descriptor = dialog.descriptor();
+    QCOMPARE(descriptor.kind, mixvera::core::InputKind::Camera);
+    QCOMPARE(param("alpha"), QString());
+
+    // Titles cannot be chroma keyed, so the effects tab takes over.
+    categories->setCurrentRow(9);
+    QCOMPARE(dialog.descriptor().kind, mixvera::core::InputKind::Title);
+    QVERIFY(!tabs->isTabEnabled(0));
+    QCOMPARE(tabs->currentIndex(), 1);
+
+    // Every input category now has a working Mixvera backend.
+    QCOMPARE(categories->count(), 21);
+    int streamRow = -1;
+    int browserRow = -1;
+    for (int row = 0; row < categories->count(); ++row) {
+        QVERIFY2(categories->item(row)->data(Qt::UserRole + 2).toBool(),
+            qPrintable(categories->item(row)->text()));
+        categories->setCurrentRow(row);
+        QVERIFY(buttons->button(QDialogButtonBox::Ok)->isEnabled());
+        QVERIFY(!tabs->isHidden());
+        QCOMPARE(static_cast<int>(dialog.descriptor().kind),
+            categories->item(row)->data(Qt::UserRole + 1).toInt());
+        if (categories->item(row)->text() == QStringLiteral("Stream / SRT")) {
+            streamRow = row;
+        } else if (categories->item(row)->text() == QStringLiteral("Web Browser")) {
+            browserRow = row;
+        }
+    }
+    QVERIFY(streamRow >= 0);
+    QVERIFY(browserRow >= 0);
+
+    // Streamed sources carry their URL, decode rate and reconnect policy.
+    categories->setCurrentRow(streamRow);
+    auto* streamUrl = dialog.findChild<QLineEdit*>("inputStreamUrl");
+    QVERIFY(streamUrl != nullptr);
+    streamUrl->setText(QStringLiteral("srt://192.0.2.10:9000?mode=caller"));
+    const auto streamDescriptor = dialog.descriptor();
+    QCOMPARE(streamDescriptor.kind, mixvera::core::InputKind::Stream);
+    QCOMPARE(QString::fromStdString(streamDescriptor.params.at("url")),
+        QStringLiteral("srt://192.0.2.10:9000?mode=caller"));
+    QCOMPARE(QString::fromStdString(streamDescriptor.params.at("fps")), QStringLiteral("30"));
+
+    // Browser, video call and Zoom inputs share the Chromium capture backend.
+    categories->setCurrentRow(browserRow);
+    auto* browserUrl = dialog.findChild<QLineEdit*>("inputBrowserUrl");
+    QVERIFY(browserUrl != nullptr);
+    browserUrl->setText(QStringLiteral("https://example.com/live"));
+    const auto browserDescriptor = dialog.descriptor();
+    QCOMPARE(browserDescriptor.kind, mixvera::core::InputKind::Browser);
+    QCOMPARE(QString::fromStdString(browserDescriptor.params.at("url")),
+        QStringLiteral("https://example.com/live"));
+    QCOMPARE(QString::fromStdString(browserDescriptor.params.at("width")),
+        QStringLiteral("1280"));
+
+    // Live sources can be chroma keyed and expose the effects tab.
+    categories->setCurrentRow(streamRow);
+    QVERIFY(tabs->isTabEnabled(0));
 }
 
 void UiSmokeTest::titleElementDialogEditsText()
@@ -522,7 +739,7 @@ void UiSmokeTest::themeStylesheetsAreComplete()
     QVERIFY(sheets.at(0) != sheets.at(1));
     QVERIFY(sheets.at(1) != sheets.at(2));
     QCOMPARE(themeFromKey("yami"), ThemeId::Yami);
-    QCOMPARE(themeFromKey("obs"), ThemeId::Yami);
+    QCOMPARE(themeFromKey("blue"), ThemeId::Yami);
     QCOMPARE(themeFromKey("light"), ThemeId::Daylight);
     QCOMPARE(themeKey(ThemeId::Daylight), QStringLiteral("daylight"));
     QVERIFY(!themeName(ThemeId::Charcoal).isEmpty());

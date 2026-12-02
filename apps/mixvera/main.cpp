@@ -1,5 +1,7 @@
 #include "mixvera/core/application.hpp"
 #include "mixvera/engine/media_engine.hpp"
+#include "mixvera/ui/add_input_dialog.hpp"
+#include "mixvera/ui/app_settings.hpp"
 #include "mixvera/ui/main_window.hpp"
 #include "mixvera/ui/settings_dialog.hpp"
 
@@ -11,11 +13,13 @@
 #include <QListWidget>
 #include <QLocale>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSize>
 #include <QSlider>
 #include <QStringList>
 #include <QSurfaceFormat>
+#include <QTabWidget>
 #include <QTextStream>
 #include <QTimer>
 #include <QTranslator>
@@ -72,12 +76,15 @@ int main(int argc, char** argv)
 {
     QApplication qt(argc, argv);
     QCoreApplication::setApplicationName("Mixvera");
-    QCoreApplication::setApplicationVersion("0.6.0");
+    QCoreApplication::setApplicationVersion("0.8.0");
     QCoreApplication::setOrganizationName("Mixvera");
 
     QString screenshotPath;
     QString settingsScreenshotPath;
+    QString addInputScreenshotPath;
     int settingsPage = -1;
+    int addInputCategory = 0;
+    int addInputDetails = -1;
     QString dumpPath;
     QString projectFilePath;
     QString languageOverride;
@@ -96,6 +103,15 @@ int main(int argc, char** argv)
             settingsScreenshotPath = arguments[++index];
         } else if (arguments[index] == "--settings-page" && index + 1 < arguments.size()) {
             settingsPage = arguments[++index].toInt();
+        } else if (arguments[index] == "--add-input-screenshot"
+            && index + 1 < arguments.size()) {
+            addInputScreenshotPath = arguments[++index];
+        } else if (arguments[index] == "--add-input-category"
+            && index + 1 < arguments.size()) {
+            addInputCategory = arguments[++index].toInt();
+        } else if (arguments[index] == "--add-input-details"
+            && index + 1 < arguments.size()) {
+            addInputDetails = arguments[++index].toInt();
         } else if (arguments[index] == "--dump-ui" && index + 1 < arguments.size()) {
             dumpPath = arguments[++index];
         } else if (arguments[index] == "--project" && index + 1 < arguments.size()) {
@@ -188,9 +204,11 @@ int main(int argc, char** argv)
         dialog->setLanguage(language.startsWith("zh", Qt::CaseInsensitive)
                 ? QStringLiteral("zh_CN")
                 : QStringLiteral("en"));
+        dialog->setShortcuts(window.shortcutBindings());
         const QSize settingsCanvas = window.canvasSize();
         dialog->setValues(settingsCanvas.width(), settingsCanvas.height(), 30,
             QStringLiteral("recordings"), QString(), QString());
+        dialog->setAppSettings(mixvera::ui::AppSettings::load());
         if (auto* nav = dialog->findChild<QListWidget*>("settingsNav")) {
             if (settingsPage >= 0 && settingsPage < nav->count()) {
                 nav->setCurrentRow(settingsPage);
@@ -209,6 +227,38 @@ int main(int argc, char** argv)
                 } else {
                     std::cout << "Settings screenshot saved: "
                               << settingsScreenshotPath.toStdString() << "\n";
+                }
+                dialog->close();
+                QCoreApplication::quit();
+            });
+    }
+
+    if (!addInputScreenshotPath.isEmpty()) {
+        auto* dialog = new mixvera::ui::AddInputDialog(&window);
+        if (auto* list = dialog->findChild<QListWidget*>("inputCategoryList")) {
+            if (addInputCategory >= 0 && addInputCategory < list->count()) {
+                list->setCurrentRow(addInputCategory);
+            }
+        }
+        if (auto* tabs = dialog->findChild<QTabWidget*>("inputDetailsTabs");
+            tabs && addInputDetails >= 0) {
+            tabs->setCurrentIndex(addInputDetails);
+        }
+        dialog->show();
+        std::cout << "Input select size: " << dialog->width() << "x" << dialog->height()
+                  << " (device pixel ratio " << dialog->devicePixelRatioF() << ")\n";
+        QTimer::singleShot(screenshotDelayMs, &window,
+            [dialog, addInputScreenshotPath] {
+                const QDir directory = QFileInfo(addInputScreenshotPath).absoluteDir();
+                if (!directory.exists()) {
+                    directory.mkpath(".");
+                }
+                if (!dialog->grab().save(addInputScreenshotPath)) {
+                    std::cerr << "Failed to save input select screenshot: "
+                              << addInputScreenshotPath.toStdString() << "\n";
+                } else {
+                    std::cout << "Input select screenshot saved: "
+                              << addInputScreenshotPath.toStdString() << "\n";
                 }
                 dialog->close();
                 QCoreApplication::quit();

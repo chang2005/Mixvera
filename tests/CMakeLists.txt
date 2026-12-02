@@ -18,6 +18,15 @@ if(MIXVERA_BUILD_UI)
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
+    add_executable(mixvera_new_services_tests ui/test_new_services.cpp)
+    target_link_libraries(mixvera_new_services_tests
+        PRIVATE mixvera_ui Qt6::Test Qt6::Network)
+    add_test(NAME mixvera_new_services_tests COMMAND mixvera_new_services_tests)
+    set_tests_properties(mixvera_new_services_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+
     add_executable(mixvera_media_tests media/test_media.cpp)
     target_link_libraries(mixvera_media_tests
         PRIVATE mixvera_ui Qt6::Widgets Qt6::Test)

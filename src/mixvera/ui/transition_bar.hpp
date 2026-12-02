@@ -11,9 +11,10 @@ class QLabel;
 
 namespace mixvera::ui {
 
-/// The vMix style transition cluster: CUT / AUTO, type buttons, FTB and a
-/// vertical T-Bar between the preview and program monitors. It only reports
-/// intent; the main window owns the state.
+/// The transition cluster: Quick Play / CUT / AUTO, full width
+/// transition types, FTB, four recall slots and a horizontal T-Bar between the
+/// preview and program monitors. It only reports intent; the main window owns
+/// the state.
 class TransitionBar final : public QFrame {
     Q_OBJECT
 
@@ -28,6 +29,7 @@ public:
     void setLiveTransitionName(const QString& name);
 
 signals:
+    void quickPlayRequested();
     void cutRequested();
     void autoRequested();
     void kindChanged(core::TransitionKind kind);
@@ -46,6 +48,7 @@ private:
     QPushButton* zoom_ = nullptr;
     QPushButton* fly_ = nullptr;
     QPushButton* cube_ = nullptr;
+    QPushButton* quickPlay_ = nullptr;
     QPushButton* cut_ = nullptr;
     QPushButton* auto_ = nullptr;
     QPushButton* ftb_ = nullptr;

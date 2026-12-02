@@ -8,9 +8,8 @@
 
 namespace mixvera::ui {
 
-/// Per-input chroma key parameters. SinSam exposes this as the "blue/green
-/// dedicated key" (蓝绿专用抠图); Mixvera keeps the same shape: a key colour,
-/// a similarity threshold, an edge softness and spill suppression.
+/// Per-input chroma key parameters: a key colour, a similarity threshold,
+/// an edge softness and spill suppression.
 struct ChromaKeySettings {
     bool enabled = false;
     QColor color = QColor(0, 255, 0);
