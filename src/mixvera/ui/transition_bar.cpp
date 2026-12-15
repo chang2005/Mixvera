@@ -1,5 +1,9 @@
 #include "mixvera/ui/transition_bar.hpp"
 
+#include <QComboBox>
+#include <QDir>
+#include <QFileInfo>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -75,11 +79,66 @@ TransitionBar::TransitionBar(QWidget* parent)
     moreTypes->setSpacing(3);
     zoom_ = typeButton(core::TransitionKind::Zoom, tr("Zoom"));
     fly_ = typeButton(core::TransitionKind::Fly, tr("Fly"));
+    stinger_ = typeButton(core::TransitionKind::Stinger, tr("Stinger"));
     zoom_->setProperty("compact", true);
     fly_->setProperty("compact", true);
+    stinger_->setProperty("compact", true);
+    stinger_->setToolTip(tr("Play the stinger clip and switch at its cut point"));
     moreTypes->addWidget(zoom_);
     moreTypes->addWidget(fly_);
+    moreTypes->addWidget(stinger_);
     root->addLayout(moreTypes);
+
+    // The stinger clip row only shows while Stinger is the selected type: the
+    // clip, where it cuts and whether its own audio plays.
+    stingerRow_ = new QFrame(this);
+    stingerRow_->setObjectName("stingerRow");
+    auto* stingerLayout = new QVBoxLayout(stingerRow_);
+    stingerLayout->setContentsMargins(0, 0, 0, 0);
+    stingerLayout->setSpacing(3);
+    stingerName_ = label(QString(), "stingerName", stingerRow_);
+    stingerName_->setWordWrap(true);
+    stingerName_->setAlignment(Qt::AlignCenter);
+    stingerLayout->addWidget(stingerName_);
+    stingerPick_ = new QPushButton(tr("Choose Clip…"), stingerRow_);
+    stingerPick_->setObjectName("stingerClip");
+    stingerPick_->setToolTip(tr("Pick the clip the Stinger transition plays"));
+    stingerPick_->setCursor(Qt::PointingHandCursor);
+    stingerLayout->addWidget(stingerPick_);
+    auto* cutRow = new QHBoxLayout;
+    cutRow->setSpacing(3);
+    cutRow->addWidget(new QLabel(tr("Cut at"), stingerRow_));
+    stingerCut_ = new QSpinBox(stingerRow_);
+    stingerCut_->setObjectName("stingerCutPoint");
+    stingerCut_->setRange(0, 60000);
+    stingerCut_->setSingleStep(10);
+    stingerCut_->setSuffix(" ms");
+    stingerCut_->setToolTip(tr("Where inside the clip the programme switches. "
+                               "0 switches half way through."));
+    cutRow->addWidget(stingerCut_, 1);
+    stingerLayout->addLayout(cutRow);
+    auto* audioRow = new QHBoxLayout;
+    audioRow->setSpacing(3);
+    audioRow->addWidget(new QLabel(tr("Audio"), stingerRow_));
+    stingerAudio_ = new QComboBox(stingerRow_);
+    stingerAudio_->setObjectName("stingerAudio");
+    stingerAudio_->addItem(tr("Mute"), QStringLiteral("mute"));
+    stingerAudio_->addItem(tr("Play clip audio"), QStringLiteral("clip"));
+    stingerAudio_->setToolTip(tr("Whether the clip's own audio is mixed in"));
+    audioRow->addWidget(stingerAudio_, 1);
+    stingerLayout->addLayout(audioRow);
+    root->addWidget(stingerRow_);
+
+    connect(stingerPick_, &QPushButton::clicked, this, &TransitionBar::stingerClipRequested);
+    connect(stingerCut_, &QSpinBox::valueChanged, this, [this](int value) {
+        stingerSlot_.cutPointMs = value;
+        emit stingerChanged();
+    });
+    connect(stingerAudio_, &QComboBox::currentIndexChanged, this, [this](int) {
+        stingerSlot_.audio = core::stingerAudioModeFromKey(
+            stingerAudio_->currentData().toString().toStdString());
+        emit stingerChanged();
+    });
 
     ftb_ = new QPushButton(tr("FTB"), this);
     ftb_->setObjectName("ftbButton");
@@ -145,7 +204,7 @@ TransitionBar::TransitionBar(QWidget* parent)
     connect(ftb_, &QPushButton::toggled, this, &TransitionBar::ftbToggled);
     connect(duration_, &QSpinBox::valueChanged, this, &TransitionBar::durationChanged);
 
-    for (QPushButton* button : {fade_, wipe_, slide_, zoom_, fly_, cube_}) {
+    for (QPushButton* button : {fade_, wipe_, slide_, zoom_, fly_, cube_, stinger_}) {
         connect(button, &QPushButton::clicked, this, [this, button] {
             kind_ = static_cast<core::TransitionKind>(button->property("transitionKind").toInt());
             syncTypeButtons();
@@ -159,6 +218,7 @@ TransitionBar::TransitionBar(QWidget* parent)
     connect(tbar_, &QSlider::sliderReleased, this, &TransitionBar::positionReleased);
 
     syncTypeButtons();
+    syncStingerRow();
 }
 
 QPushButton* TransitionBar::typeButton(core::TransitionKind kind, const QString& text)
@@ -180,6 +240,35 @@ void TransitionBar::syncTypeButtons()
     zoom_->setChecked(kind_ == core::TransitionKind::Zoom);
     fly_->setChecked(kind_ == core::TransitionKind::Fly);
     cube_->setChecked(kind_ == core::TransitionKind::Cube);
+    stinger_->setChecked(kind_ == core::TransitionKind::Stinger);
+    syncStingerRow();
+}
+
+void TransitionBar::syncStingerRow()
+{
+    const bool stinger = kind_ == core::TransitionKind::Stinger;
+    stingerRow_->setVisible(stinger);
+    if (!stinger) {
+        return;
+    }
+    const QString name = stingerSlot_.path.empty()
+        ? tr("No clip selected")
+        : QFileInfo(QString::fromStdString(stingerSlot_.path)).fileName();
+    stingerName_->setText(name);
+    stingerName_->setToolTip(QString::fromStdString(stingerSlot_.path));
+    stingerCut_->blockSignals(true);
+    stingerCut_->setValue(stingerSlot_.cutPointMs);
+    stingerCut_->blockSignals(false);
+    stingerAudio_->blockSignals(true);
+    stingerAudio_->setCurrentIndex(
+        stingerAudio_->findData(QString::fromLatin1(core::stingerAudioModeKey(stingerSlot_.audio))));
+    stingerAudio_->blockSignals(false);
+}
+
+void TransitionBar::setStinger(const core::StingerSlot& slot)
+{
+    stingerSlot_ = slot;
+    syncStingerRow();
 }
 
 void TransitionBar::setKind(core::TransitionKind kind)

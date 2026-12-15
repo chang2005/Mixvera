@@ -560,6 +560,7 @@ void InputPanel::showContextMenu(const QString& id, const QPoint& globalPos)
     QAction* presetNext = nullptr;
     QAction* presetPrev = nullptr;
     QAction* presetClear = nullptr;
+    QAction* ptz = nullptr;
 
     if (!id.isEmpty()) {
         preview = menu.addAction(tr("Set Preview"));
@@ -639,6 +640,16 @@ void InputPanel::showContextMenu(const QString& id, const QPoint& globalPos)
             }
         }
 
+        // A camera input is the natural place to reach the PTZ controls, so the
+        // menu carries the entry even though the tools menu also has it.
+        const bool camera = input && (input->kind == core::InputKind::Camera
+            || input->kind == core::InputKind::DeckLink
+            || input->kind == core::InputKind::Ndi);
+        if (camera) {
+            menu.addSeparator();
+            ptz = menu.addAction(tr("PTZ Controls…"));
+        }
+
         properties = menu.addAction(tr("Input Properties…"));
         menu.addSeparator();
         remove = menu.addAction(tr("Remove Input"));
@@ -703,6 +714,8 @@ void InputPanel::showContextMenu(const QString& id, const QPoint& globalPos)
         emit titleActionRequested(id, "presetClear");
     } else if (chosen == properties) {
         emit propertiesRequested(id);
+    } else if (chosen == ptz) {
+        emit ptzRequested();
     } else if (chosen == remove) {
         emit removeRequested(id);
     }

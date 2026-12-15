@@ -1,8 +1,8 @@
 # Mixvera interface specification
 
-This document records Mixvera's interface layout, colours and terminology, covering the `0.3.0` layout, the `0.4.0` themes / mixer / settings dialog, the overlays / transitions / titles / portrait canvas / keying / captions / title packages of `0.5.0`–`0.6.0`, the workspace, Input Select, settings categories and control interfaces of `0.7.0`–`0.8.0`, and the mix-bus metering and master output controls of `0.9.0`. Implementation conventions (token table, sizes, interaction) live in [DESIGN.en.md](DESIGN.en.md).
+[简体中文](UI-SPEC.md) ｜ **English**
 
-> 中文版：[UI-SPEC.md](UI-SPEC.md)
+This document records Mixvera's interface layout, colours and terminology, covering the `0.3.0` layout, the `0.4.0` themes / mixer / settings dialog, the overlays / transitions / titles / portrait canvas / keying / captions / title packages of `0.5.0`–`0.6.0`, the workspace, Input Select, settings categories and control interfaces of `0.7.0`–`0.8.0`, the mix-bus metering and master output controls of `0.9.0`, and the 0.9.1 six-bus mixer, Stinger transition, the PTZ / Data Sources / Stream Targets settings pages and the telestrator toolbar. Implementation conventions (token table, sizes, interaction) live in [DESIGN.en.md](DESIGN.en.md).
 
 ## Main window layout and colours
 
@@ -183,6 +183,35 @@ Package documents support `.gtzip` (`document.xml` + `resources.xml` in a zip), 
 | Mixer footer hint | "Programme mix: every audible input is summed and recorded with the video." |
 
 New screenshots: `docs/demo/mixvera-0.9-mixer-zh.png`, `mixvera-0.9-settings-audio-zh.png`.
+
+## 0.9.1: six buses, Stinger and four new dialogs
+
+| Interface | Contents |
+| --- | --- |
+| Transition column → Stinger | The `Stinger` type button; selecting it reveals "Choose Clip…", `Cut at` (milliseconds, 0 means the clip midpoint) and `Audio` (Mute / Play clip audio). With no clip chosen the button reads "No clip selected" |
+| Mixer strip → DSP | A `DSP` button under the name, lit while the chain is enabled; opens that channel's DSP editor |
+| Mixer strip → routing | Six small buttons, `PGM` and `1`–`5`, one per `mixerMask` bit; the pressed bits decide which buses the input feeds |
+| Mixer AUX send rack | Five columns, `AUX 1`–`AUX 5`, right of the master strip, each with a send level, `M` mute and a peak meter; the hint reads "PGM is the master bus. AUX 1–5 carry the inputs routed to them, post-fader and before the master fader." |
+| Settings → PTZ | A "PTZ" card (explanation when no camera is configured plus an "Open PTZ Controls…" button) and a "Presets" card |
+| Settings → Data Sources | A "Named values" card (explanation when the list is empty plus an "Edit Data Sources…" button) and the binding / staleness notes |
+| Settings → Audio DSP | Four cards: "Input chain", "Gate and compressor", "Buses" and "Recording source" |
+| Settings → Stream Targets | A "Destinations" card (explanation when the list is empty plus an "Edit Stream Targets…" button) and the "Protocol × codec" notes |
+| Tools menu | `PTZ Controls…` (`Ctrl+Alt+P`), `Telestrator` (checkable, `Ctrl+Alt+T`) and `Clear Annotations` |
+| PTZ dialog | 8-way pad, zoom / focus rocker, six presets and a status line |
+| Data Sources dialog | Name, kind (literal / file / HTTP), source, interval and enabled; the status line shows the last error or "stale" |
+| Stream Targets dialog | A target table (enabled, name, URL, size, frame rate, bitrate, codec, bus) with a per-target editor |
+| Title element dialog → Effect | Kind (Shadow / Glow / Blur / Skew / Flip X / Flip Y), amount, colour, offset and angle |
+| Add Input → Chroma Key → Region | A scope selector (whole frame / rectangle / polygon), rectangle X / Y / W / H percentages and the polygon point list |
+
+New screenshots, one per language:
+
+- `mixvera-0.9-mixer-zh.png` / `-en.png` (workspace and mixer, including the Stinger button, the DSP buttons and the AUX rack)
+- `mixvera-0.9.1-settings-dsp-zh.png` / `-en.png` (the Audio DSP page)
+- `mixvera-0.9.1-settings-ptz-zh.png` / `-en.png` (the PTZ page)
+- `mixvera-0.9.1-settings-data-zh.png` / `-en.png` (the Data Sources page)
+- `mixvera-0.9.1-settings-stream-zh.png` / `-en.png` (the Stream Targets page)
+- `mixvera-0.9.1-daylight-zh.png` / `-en.png` (the 0.9.1 workspace in the Daylight theme)
+- `mixvera-demo-zh.png` / `-en.png` (the default project, whole window)
 
 ## Reproducing screenshots
 

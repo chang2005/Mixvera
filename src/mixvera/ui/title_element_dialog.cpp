@@ -1,16 +1,19 @@
 #include "mixvera/ui/title_element_dialog.hpp"
 
 #include <QColorDialog>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -32,6 +35,9 @@ QString elementTypeLabel(const QString& type)
     if (type == QLatin1String("image")) {
         return QCoreApplication::translate("TitleElementDialog", "Image");
     }
+    if (type == QLatin1String("effects")) {
+        return QCoreApplication::translate("TitleElementDialog", "Effects");
+    }
     if (type == QLatin1String("ticker")) {
         return QCoreApplication::translate("TitleElementDialog", "Ticker");
     }
@@ -46,12 +52,14 @@ QString elementTypeLabel(const QString& type)
 TitleElementDialog::TitleElementDialog(const TitlePackage& package,
     const QHash<QString, QString>& textValues,
     const QHash<QString, QColor>& colourValues,
-    const QHash<QString, QString>& imageValues, QSize canvas, QWidget* parent)
+    const QHash<QString, QString>& imageValues, QSize canvas, QWidget* parent,
+    const QHash<QString, QString>& effectValues)
     : QDialog(parent)
     , package_(package)
     , texts_(textValues)
     , colours_(colourValues)
     , images_(imageValues)
+    , effects_(effectValues)
     , canvas_(canvas)
 {
     setWindowTitle(tr("Title Elements"));
@@ -163,7 +171,83 @@ void TitleElementDialog::buildUi()
     imageLayout->addWidget(imageReset_);
     pages_->addWidget(imagePage);
 
+    // Effects apply to whichever element is selected, so they sit under the
+    // per-type pages rather than being a type of their own.
+    effectPage_ = new QWidget(properties);
+    effectPage_->setObjectName("titleEffectEditor");
+    auto* effectLayout = new QVBoxLayout(effectPage_);
+    effectLayout->setContentsMargins(0, 4, 0, 0);
+    effectLayout->setSpacing(6);
+    auto* effectTitle = new QLabel(tr("EFFECT"), effectPage_);
+    effectTitle->setObjectName("cardTitle");
+    effectLayout->addWidget(effectTitle);
+    auto* effectForm = new QFormLayout;
+    effectForm->setSpacing(6);
+    effectKind_ = new QComboBox(effectPage_);
+    effectKind_->setObjectName("titleEffectKind");
+    effectKind_->addItem(tr("None (use package)"), QStringLiteral("package"));
+    effectKind_->addItem(tr("Shadow"), QStringLiteral("shadow"));
+    effectKind_->addItem(tr("Glow"), QStringLiteral("glow"));
+    effectKind_->addItem(tr("Blur"), QStringLiteral("blur"));
+    effectKind_->addItem(tr("Skew"), QStringLiteral("skew"));
+    effectKind_->addItem(tr("Flip horizontally"), QStringLiteral("flipx"));
+    effectKind_->addItem(tr("Flip vertically"), QStringLiteral("flipy"));
+    effectForm->addRow(tr("Effect"), effectKind_);
+    effectBlur_ = new QSpinBox(effectPage_);
+    effectBlur_->setRange(0, 128);
+    effectBlur_->setSuffix(tr(" px"));
+    effectForm->addRow(tr("Blur / Spread"), effectBlur_);
+
+    auto* offsetRow = new QWidget(effectPage_);
+    auto* offsetLayout = new QHBoxLayout(offsetRow);
+    offsetLayout->setContentsMargins(0, 0, 0, 0);
+    offsetLayout->setSpacing(6);
+    effectOffsetX_ = new QSpinBox(offsetRow);
+    effectOffsetX_->setRange(-200, 200);
+    effectOffsetX_->setPrefix(tr("X "));
+    effectOffsetY_ = new QSpinBox(offsetRow);
+    effectOffsetY_->setRange(-200, 200);
+    effectOffsetY_->setPrefix(tr("Y "));
+    offsetLayout->addWidget(effectOffsetX_);
+    offsetLayout->addWidget(effectOffsetY_);
+    effectForm->addRow(tr("Offset"), offsetRow);
+
+    auto* skewRow = new QWidget(effectPage_);
+    auto* skewLayout = new QHBoxLayout(skewRow);
+    skewLayout->setContentsMargins(0, 0, 0, 0);
+    skewLayout->setSpacing(6);
+    effectSkewX_ = new QSpinBox(skewRow);
+    effectSkewX_->setRange(-80, 80);
+    effectSkewX_->setSuffix(QStringLiteral("°"));
+    effectSkewX_->setPrefix(tr("X "));
+    effectSkewY_ = new QSpinBox(skewRow);
+    effectSkewY_->setRange(-80, 80);
+    effectSkewY_->setSuffix(QStringLiteral("°"));
+    effectSkewY_->setPrefix(tr("Y "));
+    skewLayout->addWidget(effectSkewX_);
+    skewLayout->addWidget(effectSkewY_);
+    effectForm->addRow(tr("Skew"), skewRow);
+
+    auto* effectColourRow = new QWidget(effectPage_);
+    auto* effectColourLayout = new QHBoxLayout(effectColourRow);
+    effectColourLayout->setContentsMargins(0, 0, 0, 0);
+    effectColourLayout->setSpacing(8);
+    effectColour_ = new QPushButton(tr("Choose Colour…"), effectColourRow);
+    effectColour_->setObjectName("titleEffectColour");
+    effectReset_ = new QPushButton(tr("Use Package Effect"), effectColourRow);
+    effectColourLayout->addWidget(effectColour_);
+    effectColourLayout->addWidget(effectReset_);
+    effectColourLayout->addStretch(1);
+    effectForm->addRow(tr("Shadow / Glow Colour"), effectColourRow);
+    effectLayout->addLayout(effectForm);
+    effectHint_ = new QLabel(effectPage_);
+    effectHint_->setWordWrap(true);
+    effectHint_->setStyleSheet(QStringLiteral("color:#9aa6b5;"));
+    effectLayout->addWidget(effectHint_);
+    effectLayout->addStretch(1);
+
     propertyLayout->addWidget(pages_);
+    propertyLayout->addWidget(effectPage_);
     right->addWidget(properties, 1);
     body->addLayout(right, 1);
     root->addLayout(body, 1);
@@ -183,6 +267,16 @@ void TitleElementDialog::buildUi()
     connect(imagePath_, &QLineEdit::textChanged, this, &TitleElementDialog::editImagePath);
     connect(imageBrowse_, &QPushButton::clicked, this, &TitleElementDialog::browseImage);
     connect(imageReset_, &QPushButton::clicked, this, &TitleElementDialog::resetImage);
+    connect(effectKind_, &QComboBox::currentIndexChanged, this,
+        [this] { editEffects(); });
+    connect(effectBlur_, &QSpinBox::valueChanged, this, [this] { editEffects(); });
+    connect(effectOffsetX_, &QSpinBox::valueChanged, this, [this] { editEffects(); });
+    connect(effectOffsetY_, &QSpinBox::valueChanged, this, [this] { editEffects(); });
+    connect(effectSkewX_, &QSpinBox::valueChanged, this, [this] { editEffects(); });
+    connect(effectSkewY_, &QSpinBox::valueChanged, this, [this] { editEffects(); });
+    connect(effectColour_, &QPushButton::clicked, this,
+        &TitleElementDialog::chooseEffectColour);
+    connect(effectReset_, &QPushButton::clicked, this, &TitleElementDialog::resetEffects);
 }
 
 void TitleElementDialog::refreshList()
@@ -207,6 +301,7 @@ void TitleElementDialog::selectElement(int row)
         nameLabel_->setText(tr("No editable elements"));
         typeLabel_->clear();
         pages_->setEnabled(false);
+        effectPage_->setEnabled(false);
         updating_ = false;
         return;
     }
@@ -244,6 +339,7 @@ void TitleElementDialog::selectElement(int row)
         propertyHint_->setText(tr("Leave empty to use the package default."));
     }
     updating_ = false;
+    showEffects();
 }
 
 const TitleElementInfo* TitleElementDialog::currentInfo() const
@@ -384,8 +480,139 @@ void TitleElementDialog::updatePreview()
     width = std::max(1, width);
     height = std::max(1, height);
     const QImage image = package_.render(QSize(width, height), texts_, colours_, images_,
-        10.0, previewClock_.elapsed() / 1000.0);
+        10.0, previewClock_.elapsed() / 1000.0, {}, -1.0, effects_);
     preview_->setPixmap(QPixmap::fromImage(image));
+}
+
+void TitleElementDialog::showEffects()
+{
+    const auto* info = currentInfo();
+    updating_ = true;
+    if (!info) {
+        effectKind_->setEnabled(false);
+        updating_ = false;
+        return;
+    }
+    effectKind_->setEnabled(true);
+    const QString serialised = effects_.value(info->name);
+    const QVector<TitleEffect> parsed = titleEffectsFromString(serialised);
+    if (parsed.isEmpty()) {
+        effectKind_->setCurrentIndex(0);
+        effectBlur_->setValue(0);
+        effectOffsetX_->setValue(0);
+        effectOffsetY_->setValue(0);
+        effectSkewX_->setValue(0);
+        effectSkewY_->setValue(0);
+        effectColourValue_ = QColor(0, 0, 0, 160);
+    } else {
+        const TitleEffect& effect = parsed.first();
+        const int index = effectKind_->findData(
+            effect.kind == TitleEffectKind::Unknown ? QStringLiteral("package")
+                                                    : effect.kind == TitleEffectKind::Shadow
+                    ? QStringLiteral("shadow")
+                    : effect.kind == TitleEffectKind::Glow ? QStringLiteral("glow")
+                    : effect.kind == TitleEffectKind::Blur ? QStringLiteral("blur")
+                    : effect.kind == TitleEffectKind::Skew ? QStringLiteral("skew")
+                    : effect.kind == TitleEffectKind::FlipX ? QStringLiteral("flipx")
+                                                            : QStringLiteral("flipy"));
+        effectKind_->setCurrentIndex(index >= 0 ? index : 0);
+        effectBlur_->setValue(qRound(effect.blur));
+        effectOffsetX_->setValue(qRound(effect.offset.x()));
+        effectOffsetY_->setValue(qRound(effect.offset.y()));
+        effectSkewX_->setValue(qRound(effect.skewDegrees.x()));
+        effectSkewY_->setValue(qRound(effect.skewDegrees.y()));
+        effectColourValue_ = effect.hasColor ? effect.color : QColor(0, 0, 0, 160);
+    }
+    const QString packageEffects = info->effects;
+    effectHint_->setText(packageEffects.isEmpty()
+            ? tr("This element has no effect in the package. Adding one draws it "
+                 "behind (Shadow, Glow) or over (Blur, Skew) the artwork.")
+            : tr("The package defines %1. Choosing another effect replaces it; "
+                 "“Use Package Effect” restores the original.")
+                  .arg(packageEffects));
+    updating_ = false;
+    effectColour_->setText(effectColourValue_.name(QColor::HexArgb).toUpper());
+    const QString kind = effectKind_->currentData().toString();
+    const bool usesColour = kind == QLatin1String("shadow") || kind == QLatin1String("glow");
+    const bool usesBlur = usesColour || kind == QLatin1String("blur");
+    const bool usesOffset = kind == QLatin1String("shadow");
+    const bool usesSkew = kind == QLatin1String("skew");
+    effectColour_->setEnabled(usesColour);
+    effectReset_->setEnabled(usesColour);
+    effectBlur_->setEnabled(usesBlur);
+    effectOffsetX_->setEnabled(usesOffset);
+    effectOffsetY_->setEnabled(usesOffset);
+    effectSkewX_->setEnabled(usesSkew);
+    effectSkewY_->setEnabled(usesSkew);
+}
+
+void TitleElementDialog::editEffects()
+{
+    if (updating_) {
+        return;
+    }
+    const auto* info = currentInfo();
+    if (!info) {
+        return;
+    }
+    const QString kind = effectKind_->currentData().toString();
+    if (kind == QLatin1String("package")) {
+        effects_.remove(info->name);
+        updatePreview();
+        return;
+    }
+    TitleEffect effect;
+    effect.type = kind;
+    effect.kind = kind == QLatin1String("shadow") ? TitleEffectKind::Shadow
+        : kind == QLatin1String("glow")            ? TitleEffectKind::Glow
+        : kind == QLatin1String("blur")            ? TitleEffectKind::Blur
+        : kind == QLatin1String("skew")            ? TitleEffectKind::Skew
+        : kind == QLatin1String("flipx")           ? TitleEffectKind::FlipX
+                                                   : TitleEffectKind::FlipY;
+    effect.blur = effectBlur_->value();
+    effect.offset = QPointF(effectOffsetX_->value(), effectOffsetY_->value());
+    effect.hasOffset = !effect.offset.isNull();
+    effect.skewDegrees = QPointF(effectSkewX_->value(), effectSkewY_->value());
+    effect.color = effectColourValue_;
+    effect.hasColor = effect.kind == TitleEffectKind::Shadow || effect.kind == TitleEffectKind::Glow;
+    effects_.insert(info->name, titleEffectsToString({ effect }));
+    effectColour_->setText(effectColourValue_.name(QColor::HexArgb).toUpper());
+    const bool usesColour = effect.kind == TitleEffectKind::Shadow
+        || effect.kind == TitleEffectKind::Glow;
+    effectColour_->setEnabled(usesColour);
+    effectReset_->setEnabled(usesColour);
+    effectBlur_->setEnabled(usesColour || effect.kind == TitleEffectKind::Blur);
+    effectOffsetX_->setEnabled(effect.kind == TitleEffectKind::Shadow);
+    effectOffsetY_->setEnabled(effect.kind == TitleEffectKind::Shadow);
+    effectSkewX_->setEnabled(effect.kind == TitleEffectKind::Skew);
+    effectSkewY_->setEnabled(effect.kind == TitleEffectKind::Skew);
+    updatePreview();
+}
+
+void TitleElementDialog::chooseEffectColour()
+{
+    QColor initial = effectColourValue_;
+    initial.setAlpha(255);
+    const QColor chosen = QColorDialog::getColor(initial, this, tr("Effect Colour"),
+        QColorDialog::ShowAlphaChannel);
+    if (!chosen.isValid()) {
+        return;
+    }
+    effectColourValue_ = chosen;
+    editEffects();
+}
+
+void TitleElementDialog::resetEffects()
+{
+    const auto* info = currentInfo();
+    if (!info) {
+        return;
+    }
+    effects_.remove(info->name);
+    updating_ = true;
+    effectKind_->setCurrentIndex(0);
+    updating_ = false;
+    updatePreview();
 }
 
 QHash<QString, QString> TitleElementDialog::textValues() const { return texts_; }
@@ -393,5 +620,7 @@ QHash<QString, QString> TitleElementDialog::textValues() const { return texts_; 
 QHash<QString, QColor> TitleElementDialog::colourValues() const { return colours_; }
 
 QHash<QString, QString> TitleElementDialog::imageValues() const { return images_; }
+
+QHash<QString, QString> TitleElementDialog::effectValues() const { return effects_; }
 
 } // namespace mixvera::ui

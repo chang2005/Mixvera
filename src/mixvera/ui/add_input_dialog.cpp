@@ -2,6 +2,7 @@
 
 #include "mixvera/ui/app_settings.hpp"
 #include "mixvera/ui/media/chroma_key.hpp"
+#include "mixvera/ui/media/chroma_region.hpp"
 #include "mixvera/ui/media/ndi_runtime.hpp"
 #include "mixvera/ui/media/title_package.hpp"
 #include "mixvera/ui/platform/win_capture.hpp"
@@ -663,6 +664,45 @@ void AddInputDialog::buildUi()
     chromaSpill_->setSuffix(" %");
     chromaForm->addRow(tr("Spill Suppression"), chromaSpill_);
 
+    chromaRegionMode_ = new QComboBox(chromaPanel_);
+    chromaRegionMode_->setObjectName("chromaRegionMode");
+    chromaRegionMode_->addItem(tr("Whole frame"), "full");
+    chromaRegionMode_->addItem(tr("Rectangle"), "rect");
+    chromaRegionMode_->addItem(tr("Polygon"), "polygon");
+    chromaRegionMode_->setToolTip(
+        tr("Key only inside a region, for a fixed camera aimed at one screen."));
+    chromaForm->addRow(tr("Region"), chromaRegionMode_);
+
+    auto* regionRow = new QWidget(chromaPanel_);
+    auto* regionLayout = new QHBoxLayout(regionRow);
+    regionLayout->setContentsMargins(0, 0, 0, 0);
+    regionLayout->setSpacing(4);
+    const auto makeRegionSpin = [this](const QString& prefix, int value) {
+        auto* spin = new QSpinBox(chromaPanel_);
+        spin->setRange(0, 100);
+        spin->setValue(value);
+        spin->setPrefix(prefix);
+        spin->setSuffix(" %");
+        spin->setMaximumWidth(92);
+        return spin;
+    };
+    chromaRegionX_ = makeRegionSpin(tr("X "), 0);
+    chromaRegionY_ = makeRegionSpin(tr("Y "), 0);
+    chromaRegionW_ = makeRegionSpin(tr("W "), 100);
+    chromaRegionH_ = makeRegionSpin(tr("H "), 100);
+    regionLayout->addWidget(chromaRegionX_);
+    regionLayout->addWidget(chromaRegionY_);
+    regionLayout->addWidget(chromaRegionW_);
+    regionLayout->addWidget(chromaRegionH_);
+    chromaForm->addRow(tr("Rectangle"), regionRow);
+
+    chromaRegionPoints_ = new QLineEdit(chromaPanel_);
+    chromaRegionPoints_->setObjectName("chromaRegionPoints");
+    chromaRegionPoints_->setPlaceholderText(QStringLiteral("10,10; 90,10; 90,90; 10,90"));
+    chromaRegionPoints_->setToolTip(
+        tr("Normalised points as x,y pairs separated by semicolons; at least three."));
+    chromaForm->addRow(tr("Polygon points"), chromaRegionPoints_);
+
     chromaLayout->addLayout(chromaForm);
     chromaLayout->addStretch();
 
@@ -931,6 +971,8 @@ void AddInputDialog::buildUi()
     connect(colourPick, &QPushButton::clicked, this, &AddInputDialog::pickColour);
     connect(chromaEnabled_, &QCheckBox::toggled, this,
         [this] { updateChromaControls(); });
+    connect(chromaRegionMode_, &QComboBox::currentIndexChanged, this,
+        [this] { updateChromaControls(); });
     connect(chromaPreset_, &QComboBox::currentIndexChanged, this, [this] {
         const QString preset = chromaPreset_->currentData().toString();
         if (preset == "green") {
@@ -1006,6 +1048,14 @@ void AddInputDialog::updateChromaControls()
     chromaSmoothness_->setEnabled(enabled);
     chromaSpill_->setEnabled(enabled);
     chromaColour_->setText(chromaValue_.name().toUpper());
+    const QString region = chromaRegionMode_->currentData().toString();
+    chromaRegionMode_->setEnabled(enabled);
+    const bool rect = enabled && region == QLatin1String("rect");
+    const bool polygon = enabled && region == QLatin1String("polygon");
+    for (QSpinBox* spin : {chromaRegionX_, chromaRegionY_, chromaRegionW_, chromaRegionH_}) {
+        spin->setEnabled(rect);
+    }
+    chromaRegionPoints_->setEnabled(polygon);
 }
 
 void AddInputDialog::populateCategories()
@@ -1569,6 +1619,23 @@ void AddInputDialog::loadFrom(const core::InputDescriptor& input)
             : value("chromaSmoothness").toInt());
     chromaSpill_->setValue(value("chromaSpill").isEmpty() ? 60 : value("chromaSpill").toInt());
 
+    const int regionIndex = chromaRegionMode_->findData(value("chromaRegionMode"));
+    chromaRegionMode_->setCurrentIndex(regionIndex < 0 ? 0 : regionIndex);
+    const auto regionPart = [&value](int index, int fallback) {
+        const QStringList parts = value("chromaRegionRect").split(QLatin1Char(','));
+        if (parts.size() <= index) {
+            return fallback;
+        }
+        bool ok = false;
+        const double parsed = parts.at(index).trimmed().toDouble(&ok);
+        return ok ? qRound(parsed * 100.0) : fallback;
+    };
+    chromaRegionX_->setValue(std::clamp(regionPart(0, 0), 0, 100));
+    chromaRegionY_->setValue(std::clamp(regionPart(1, 0), 0, 100));
+    chromaRegionW_->setValue(std::clamp(regionPart(2, 100), 0, 100));
+    chromaRegionH_->setValue(std::clamp(regionPart(3, 100), 0, 100));
+    chromaRegionPoints_->setText(value("chromaRegionPoints"));
+
     updatePage();
     updateChromaControls();
     updateTitleStyleControls();
@@ -1750,9 +1817,26 @@ core::InputDescriptor AddInputDialog::descriptor() const
         input.params["chromaSimilarity"] = std::to_string(chromaSimilarity_->value());
         input.params["chromaSmoothness"] = std::to_string(chromaSmoothness_->value());
         input.params["chromaSpill"] = std::to_string(chromaSpill_->value());
+        ChromaRegion region;
+        const QString mode = chromaRegionMode_->currentData().toString();
+        if (mode == QLatin1String("rect")) {
+            region.mode = ChromaRegionMode::Rect;
+        } else if (mode == QLatin1String("polygon")) {
+            region.mode = ChromaRegionMode::Polygon;
+        }
+        region.rect = QRectF(chromaRegionX_->value() / 100.0, chromaRegionY_->value() / 100.0,
+            chromaRegionW_->value() / 100.0, chromaRegionH_->value() / 100.0);
+        region.points = chromaRegionPointsFromString(chromaRegionPoints_->text());
+        if (region.mode == ChromaRegionMode::Polygon && region.points.isEmpty()) {
+            // Keep the operator's intent rather than silently keying the whole
+            // frame: an unusable point list falls back to the rectangle.
+            region.mode = ChromaRegionMode::Rect;
+        }
+        writeChromaRegion(region, input.params);
     } else {
         for (const char* key : {"chromaEnabled", "chromaPreset", "chromaColor",
-                 "chromaSimilarity", "chromaSmoothness", "chromaSpill"}) {
+                 "chromaSimilarity", "chromaSmoothness", "chromaSpill",
+                 "chromaRegionMode", "chromaRegionRect", "chromaRegionPoints"}) {
             input.params.erase(key);
         }
     }

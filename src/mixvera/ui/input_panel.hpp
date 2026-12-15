@@ -53,6 +53,9 @@ signals:
     void removeRequested(const QString& id);
     void propertiesRequested(const QString& id);
     void addInputRequested();
+    /// The input menu's PTZ entry, so the control window can be reached from
+    /// the camera that is actually being driven.
+    void ptzRequested();
 
 private:
     enum class Filter {

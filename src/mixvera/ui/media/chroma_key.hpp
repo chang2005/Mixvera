@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mixvera/core/domain_types.hpp"
+#include "mixvera/ui/media/chroma_region.hpp"
 
 #include <QColor>
 #include <QImage>
@@ -9,13 +10,15 @@
 namespace mixvera::ui {
 
 /// Per-input chroma key parameters: a key colour, a similarity threshold,
-/// an edge softness and spill suppression.
+/// an edge softness and spill suppression, plus the optional region the key
+/// applies to.
 struct ChromaKeySettings {
     bool enabled = false;
     QColor color = QColor(0, 255, 0);
     int similarity = 35;
     int smoothness = 18;
     int spill = 60;
+    ChromaRegion region;
 };
 
 /// Reads chroma params from an input descriptor. Invalid or missing values

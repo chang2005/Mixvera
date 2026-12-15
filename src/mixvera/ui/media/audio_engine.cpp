@@ -23,10 +23,14 @@ namespace {
 constexpr int kTickMs = 20;
 constexpr int kTickFrames = AudioEngine::kSampleRate * kTickMs / 1000;
 
-/// Largest backlog the programme socket may hold before a tick is skipped.
+/// Largest backlog the bus sockets may hold before a tick is skipped.
 /// Dropping audio is better than growing the buffer without bound when a
 /// consumer stalls.
 constexpr qint64 kMaxSocketBacklog = AudioEngine::kSampleRate * 4 * 2;
+
+/// Bus ceiling. Half a dB below full scale leaves room for the encoder's own
+/// inter-sample overshoot, which a sample peak limiter cannot see.
+constexpr double kBusCeilingDb = -0.5;
 
 float dbToLinear(float db)
 {
@@ -62,6 +66,9 @@ float sampleAt(const QAudioFormat& format, const char* base, qsizetype index)
 AudioEngine::AudioEngine(QObject* parent)
     : QObject(parent)
 {
+    for (auto& bus : buses_) {
+        bus.limiter.configure(kBusCeilingDb, kSampleRate);
+    }
 }
 
 AudioEngine::~AudioEngine()
@@ -77,11 +84,34 @@ void AudioEngine::setChannels(std::vector<core::AudioChannelState> channels)
 void AudioEngine::setMasterGain(float gainDb)
 {
     masterGainDb_ = std::clamp(gainDb, -60.0F, 12.0F);
+    buses_[0].gainTarget = masterMuted_ ? 0.0F : dbToLinear(masterGainDb_);
 }
 
 void AudioEngine::setMasterMuted(bool muted)
 {
     masterMuted_ = muted;
+    buses_[0].gainTarget = muted ? 0.0F : dbToLinear(masterGainDb_);
+}
+
+void AudioEngine::setBusStates(std::array<core::AudioBusState, core::kAudioBusCount> buses)
+{
+    for (size_t index = 1; index < buses.size(); ++index) {
+        // The master fader has its own setter, so index 0 is left alone here.
+        const float gainDb = std::clamp(buses[index].gainDb, -60.0F, 12.0F);
+        buses_[index].gainTarget = buses[index].muted ? 0.0F : dbToLinear(gainDb);
+    }
+}
+
+float AudioEngine::busLevelDb(core::AudioBus bus) const
+{
+    const auto index = static_cast<size_t>(bus);
+    return index < buses_.size() ? buses_[index].levelDb : -60.0F;
+}
+
+float AudioEngine::busLimiterReductionDb(core::AudioBus bus) const
+{
+    const auto index = static_cast<size_t>(bus);
+    return index < buses_.size() ? buses_[index].reductionDb : 0.0F;
 }
 
 bool AudioEngine::start(QString* error)
@@ -101,7 +131,7 @@ bool AudioEngine::start(QString* error)
     if (monitorEnabled_) {
         openSink();
     }
-    detail_ = tr("Mix bus %1 Hz stereo").arg(kSampleRate);
+    detail_ = tr("Mix bus %1 Hz stereo, %2 buses").arg(kSampleRate).arg(core::kAudioBusCount);
     return true;
 }
 
@@ -126,17 +156,26 @@ void AudioEngine::stop()
     feeds_.clear();
     channels_.clear();
     channelDb_.clear();
-    masterDb_ = -60.0F;
-    masterHoldUntilMs_ = 0;
+    meters_.clear();
+    block_.clear();
+    for (auto& bus : buses_) {
+        bus.limiter.reset();
+        bus.levelDb = -60.0F;
+        bus.holdUntilMs = 0;
+        bus.reductionDb = 0.0F;
+        bus.gainPrevious = bus.gainTarget;
+        bus.primed = false;
+    }
     delete clock_;
     clock_ = nullptr;
 }
 
-quint16 AudioEngine::openProgramFeed()
+quint16 AudioEngine::openBusFeed(core::AudioBus bus)
 {
     auto* server = new QTcpServer(this);
     Feed feed;
     feed.server = server;
+    feed.bus = bus;
     connect(server, &QTcpServer::newConnection, this, [this, server] {
         while (auto* socket = server->nextPendingConnection()) {
             socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
@@ -270,6 +309,11 @@ void AudioEngine::retain(const std::vector<std::string>& inputIds)
             != inputIds.end();
         it = keep ? std::next(it) : channelDb_.erase(it);
     }
+    for (auto it = meters_.begin(); it != meters_.end();) {
+        const bool keep = std::find(inputIds.begin(), inputIds.end(), it->first)
+            != inputIds.end();
+        it = keep ? std::next(it) : meters_.erase(it);
+    }
 }
 
 float AudioEngine::meterLevel(float instantDb, float& heldDb, qint64& holdUntilMs,
@@ -289,7 +333,6 @@ float AudioEngine::meterLevel(float instantDb, float& heldDb, qint64& holdUntilM
 
 void AudioEngine::mix()
 {
-
     // How many output frames can be produced without underrunning any channel
     // that currently has data.
     qsizetype frames = -1;
@@ -304,6 +347,10 @@ void AudioEngine::mix()
         frames = kTickFrames;
     }
     frames = std::min<qsizetype>(frames, kTickFrames * 4);
+    const int frameCount = static_cast<int>(frames);
+    if (frameCount <= 0) {
+        return;
+    }
 
     bool anySolo = false;
     for (const auto& channel : state_) {
@@ -313,9 +360,28 @@ void AudioEngine::mix()
         }
     }
 
-    std::vector<float> bus(static_cast<size_t>(frames * 2), 0.0F);
+    std::array<std::vector<float>, core::kAudioBusCount> busBuffers;
+    for (auto& buffer : busBuffers) {
+        buffer.assign(static_cast<size_t>(frameCount) * 2, 0.0F);
+    }
+    block_.assign(static_cast<size_t>(frameCount) * 2, 0.0F);
+
+    const qint64 now = clock_ ? clock_->elapsed() : 0;
+
     for (auto& [id, channel] : channels_) {
         const auto available = static_cast<qsizetype>(channel.ready.size() / 2);
+        const auto usable = std::min(available, frames);
+
+        if (usable > 0) {
+            std::copy_n(channel.ready.begin(), usable * 2, block_.begin());
+            channel.ready.erase(channel.ready.begin(),
+                channel.ready.begin() + static_cast<qsizetype>(usable * 2));
+        } else {
+            // A starved channel contributes silence but keeps its filter and
+            // envelope state, so it recovers without a click.
+            std::fill(block_.begin(), block_.end(), 0.0F);
+        }
+
         const core::AudioChannelState* setting = nullptr;
         for (const auto& candidate : state_) {
             if (candidate.inputId == id) {
@@ -323,57 +389,100 @@ void AudioEngine::mix()
                 break;
             }
         }
-        float gain = setting ? setting->gainDb : 0.0F;
+        const float gainDb = setting ? setting->gainDb : 0.0F;
+        const float pan = setting ? setting->pan : 0.0F;
+        const std::uint32_t mask = setting ? setting->mixerMask : 1U;
         const bool muted = setting ? setting->muted : false;
         const bool solo = setting ? setting->solo : false;
-        const bool audible = !muted && (!anySolo || solo);
-        const float factor = audible ? dbToLinear(gain) : 0.0F;
+        // Mute silences the input everywhere. Solo is a monitoring state, so it
+        // only dims the master bus: an AUX feed keeps running for the recorder.
+        const bool audibleOnMaster = !muted && (!anySolo || solo);
 
-        float peak = 0.0F;
-        const auto usable = std::min(available, frames);
-        for (qsizetype frame = 0; frame < usable; ++frame) {
-            const float left = channel.ready[static_cast<size_t>(frame * 2)];
-            const float right = channel.ready[static_cast<size_t>(frame * 2 + 1)];
-            peak = std::max(peak, std::max(std::abs(left), std::abs(right)));
-            bus[static_cast<size_t>(frame * 2)] += left * factor;
-            bus[static_cast<size_t>(frame * 2 + 1)] += right * factor;
+        AudioDspParams params = audioDspParams(
+            setting ? setting->dsp : core::AudioChannelDspState {}, pan, gainDb);
+        channel.dsp.configure(params, kSampleRate);
+        channel.dsp.process(block_.data(), frameCount);
+
+        for (int busIndex = 0; busIndex < core::kAudioBusCount; ++busIndex) {
+            if ((mask & (1U << busIndex)) == 0) {
+                continue;
+            }
+            if (busIndex == 0 && !audibleOnMaster) {
+                continue;
+            }
+            if (busIndex != 0 && muted) {
+                continue;
+            }
+            // Send levels are applied once per block, after every channel has
+            // summed in, so the ramp advances exactly once per tick.
+            auto& destination = busBuffers[static_cast<size_t>(busIndex)];
+            for (size_t index = 0; index < destination.size(); ++index) {
+                destination[index] += block_[index];
+            }
         }
-        if (usable > 0) {
-            channel.ready.erase(channel.ready.begin(),
-                channel.ready.begin() + static_cast<qsizetype>(usable * 2));
-        }
-        const qint64 now = clock_ ? clock_->elapsed() : 0;
+
+        // Channel meters: pre-fader level for "is the source alive", post-fader
+        // for what the bus actually receives.
+        AudioChannelMeters meters;
+        meters.inputDb = linearToDb(channel.dsp.inputPeak());
+        meters.outputDb = linearToDb(channel.dsp.outputPeak());
+        meters.rmsDb = linearToDb(channel.dsp.outputRms());
+        meters.reductionDb = channel.dsp.compressorReductionDb();
+        meters_[id] = meters;
+
         float& held = channelDb_[id];
-        held = meterLevel(linearToDb(peak), held, channel.holdUntilMs, now);
+        held = meterLevel(meters.outputDb, held, channel.holdUntilMs, now);
     }
 
-    const float master = masterMuted_ ? 0.0F : dbToLinear(masterGainDb_);
-    float masterPeak = 0.0F;
-    std::vector<qint16> pcm(static_cast<size_t>(frames * 2), 0);
-    for (qsizetype frame = 0; frame < frames; ++frame) {
-        for (int side = 0; side < 2; ++side) {
-            float value = bus[static_cast<size_t>(frame * 2 + side)] * master;
-            value = std::clamp(value, -1.0F, 1.0F);
-            masterPeak = std::max(masterPeak, std::abs(value));
-            pcm[static_cast<size_t>(frame * 2 + side)]
-                = static_cast<qint16>(value * 32767.0F);
+    std::array<std::vector<qint16>, core::kAudioBusCount> pcm;
+    std::array<bool, core::kAudioBusCount> produced {};
+    for (int busIndex = 0; busIndex < core::kAudioBusCount; ++busIndex) {
+        auto& bus = buses_[static_cast<size_t>(busIndex)];
+        auto& buffer = busBuffers[static_cast<size_t>(busIndex)];
+
+        // Bus fader, ramped across this block. Carrying the previous value in
+        // the bus makes a fader move a 20 ms glide rather than a step. The very
+        // first block snaps instead of gliding, so a bus that starts trimmed
+        // does not pass one block of audio at unity.
+        const float previous = bus.primed ? bus.gainPrevious : bus.gainTarget;
+        const float target = bus.gainTarget;
+        const float span = static_cast<float>(std::max(1, frameCount - 1));
+        for (int frame = 0; frame < frameCount; ++frame) {
+            const float gain = previous + (target - previous) * (frame / span);
+            buffer[static_cast<size_t>(frame) * 2] *= gain;
+            buffer[static_cast<size_t>(frame) * 2 + 1] *= gain;
         }
-    }
-    masterDb_ = meterLevel(linearToDb(masterPeak), masterDb_, masterHoldUntilMs_,
-        clock_ ? clock_->elapsed() : 0);
+        bus.gainPrevious = target;
+        bus.primed = true;
 
-    publish(pcm);
+        bus.reductionDb = static_cast<float>(bus.limiter.process(buffer.data(), frameCount));
+
+        auto& out = pcm[static_cast<size_t>(busIndex)];
+        out.resize(static_cast<size_t>(frameCount) * 2);
+        float peak = 0.0F;
+        for (size_t index = 0; index < out.size(); ++index) {
+            const float value = std::clamp(buffer[index], -1.0F, 1.0F);
+            peak = std::max(peak, std::abs(value));
+            out[index] = static_cast<qint16>(std::lround(value * 32767.0F));
+        }
+        bus.levelDb = meterLevel(linearToDb(peak), bus.levelDb, bus.holdUntilMs, now);
+        produced[static_cast<size_t>(busIndex)] = true;
+    }
+
+    publish(pcm, produced);
 }
 
-void AudioEngine::publish(const std::vector<qint16>& frames)
+void AudioEngine::publish(
+    const std::array<std::vector<qint16>, core::kAudioBusCount>& pcm,
+    const std::array<bool, core::kAudioBusCount>& produced)
 {
-    if (frames.empty()) {
-        return;
-    }
-    const auto bytes = static_cast<qint64>(frames.size() * sizeof(qint16));
-    const char* data = reinterpret_cast<const char*>(frames.data());
-
     for (auto& [port, feed] : feeds_) {
+        const auto index = static_cast<size_t>(feed.bus);
+        if (!produced[index] || pcm[index].empty()) {
+            continue;
+        }
+        const auto bytes = static_cast<qint64>(pcm[index].size() * sizeof(qint16));
+        const char* data = reinterpret_cast<const char*>(pcm[index].data());
         for (auto* socket : feed.sockets) {
             if (socket->state() != QAbstractSocket::ConnectedState) {
                 continue;
@@ -388,10 +497,13 @@ void AudioEngine::publish(const std::vector<qint16>& frames)
         }
     }
 
-    if (sinkDevice_) {
+    // Monitoring follows the master bus only: an operator listening to an AUX
+    // send would hear something the programme never carries.
+    if (sinkDevice_ && produced[0] && !pcm[0].empty()) {
+        const auto bytes = static_cast<qint64>(pcm[0].size() * sizeof(qint16));
         const qint64 space = sink_ ? sink_->bytesFree() : 0;
         if (space >= bytes) {
-            sinkDevice_->write(data, bytes);
+            sinkDevice_->write(reinterpret_cast<const char*>(pcm[0].data()), bytes);
         }
     }
 }

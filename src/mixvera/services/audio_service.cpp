@@ -74,4 +74,55 @@ bool AudioService::setMixerMask(const std::string& inputId, std::uint32_t mask)
     return true;
 }
 
+bool AudioService::setPan(const std::string& inputId, float pan)
+{
+    auto* channel = find(inputId);
+    if (!channel) {
+        return false;
+    }
+    channel->pan = std::clamp(pan, -1.0F, 1.0F);
+    bus_.publish({"audio/pan_changed", inputId});
+    return true;
+}
+
+bool AudioService::setDsp(const std::string& inputId, const core::AudioChannelDspState& dsp)
+{
+    auto* channel = find(inputId);
+    if (!channel) {
+        return false;
+    }
+    channel->dsp = dsp;
+    bus_.publish({"audio/dsp_changed", inputId});
+    return true;
+}
+
+const core::AudioChannelDspState* AudioService::dsp(const std::string& inputId) const
+{
+    const auto it = std::find_if(channels_.begin(), channels_.end(),
+        [&](const auto& channel) { return channel.inputId == inputId; });
+    return it == channels_.end() ? nullptr : &it->dsp;
+}
+
+bool AudioService::setBusGain(core::AudioBus bus, float gainDb)
+{
+    const auto index = static_cast<size_t>(bus);
+    if (index == 0 || index >= buses_.size()) {
+        return false;
+    }
+    buses_[index].gainDb = std::clamp(gainDb, -60.0F, 12.0F);
+    bus_.publish({"audio/bus_changed", core::audioBusKey(bus)});
+    return true;
+}
+
+bool AudioService::setBusMuted(core::AudioBus bus, bool muted)
+{
+    const auto index = static_cast<size_t>(bus);
+    if (index == 0 || index >= buses_.size()) {
+        return false;
+    }
+    buses_[index].muted = muted;
+    bus_.publish({"audio/bus_changed", core::audioBusKey(bus)});
+    return true;
+}
+
 } // namespace mixvera::services

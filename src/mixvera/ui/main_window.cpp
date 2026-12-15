@@ -3,6 +3,8 @@
 #include "mixvera/core/application.hpp"
 #include "mixvera/services/audio_service.hpp"
 #include "mixvera/services/input_service.hpp"
+#include "mixvera/services/data_source_service.hpp"
+#include "mixvera/services/ptz_service.hpp"
 #include "mixvera/services/switcher_service.hpp"
 #include "mixvera/services/transition_service.hpp"
 #include "mixvera/ui/add_input_dialog.hpp"
@@ -16,6 +18,11 @@
 #include "mixvera/ui/media/compositor.hpp"
 #include "mixvera/ui/media/recorder.hpp"
 #include "mixvera/ui/media/replay_buffer.hpp"
+#include "mixvera/ui/media/stinger_transition.hpp"
+#include "mixvera/ui/media/data_binding.hpp"
+#include "mixvera/ui/media/telestrator.hpp"
+#include "mixvera/ui/media/visca_client.hpp"
+#include "mixvera/ui/media/stream_output.hpp"
 #include "mixvera/ui/media/title_package.hpp"
 #include "mixvera/ui/mixer_panel.hpp"
 #include "mixvera/ui/multicorder_dialog.hpp"
@@ -23,6 +30,7 @@
 #include "mixvera/ui/overlay_settings_dialog.hpp"
 #include "mixvera/ui/playlist_dialog.hpp"
 #include "mixvera/ui/program_output_window.hpp"
+#include "mixvera/ui/ptz_dialog.hpp"
 #include "mixvera/ui/recording_info_dialog.hpp"
 #include "mixvera/ui/scene_panel.hpp"
 #include "mixvera/ui/script_runner.hpp"
@@ -54,6 +62,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QPainter>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
@@ -143,32 +152,6 @@ void setLivePill(QLabel* pill, bool live)
     pill->style()->polish(pill);
 }
 
-/// Merges an optional stream key into the configured destination. SRT/RIST
-/// carry the key as `streamid`, RTMP-style URLs as the last path segment.
-QString composeStreamUrl(QString url, const QString& key)
-{
-    if (key.isEmpty() || url.endsWith(key)) {
-        return url;
-    }
-    const QString scheme = QUrl(url).scheme().toLower();
-    if (scheme == "srt" || scheme == "rist") {
-        if (!url.contains(QLatin1String("streamid="))) {
-            url += url.contains('?') ? '&' : '?';
-            url += QStringLiteral("streamid=")
-                + QString::fromUtf8(QUrl::toPercentEncoding(key));
-        }
-        return url;
-    }
-    if (scheme == "udp" || scheme == "rtp") {
-        return url;
-    }
-    if (!url.endsWith('/')) {
-        url += '/';
-    }
-    url += key;
-    return url;
-}
-
 } // namespace
 
 struct MainWindow::Impl {
@@ -237,8 +220,19 @@ struct MainWindow::Impl {
     QTimer* persistTimer = nullptr;
 
     QElapsedTimer autoClock;
+    /// Plays the stinger clip. Null until a stinger run opens it, so the
+    /// decoder only exists while the transition needs it.
+    std::unique_ptr<StingerPlayer> stinger;
+    /// PTZ over VISCA, and the named values titles bind.
+    std::unique_ptr<ViscaClient> visca;
+    std::unique_ptr<services::PtzService> ptz;
+    std::unique_ptr<services::DataSourceService> dataSources;
+    /// Annotations drawn over the programme.
+    Telestrator telestrator;
+    bool telestratorActive = false;
+    QElapsedTimer telestratorClock;
+    QAction* telestratorAction = nullptr;
     QElapsedTimer recordClock;
-    QElapsedTimer streamClock;
     QElapsedTimer playlistClock;
     QElapsedTimer overlayClocks[4];
 
@@ -255,7 +249,9 @@ struct MainWindow::Impl {
     QString presetPath;
     QString recordingFile;
     quint16 recordingAudioPort = 0;
-    quint16 streamingAudioPort = 0;
+    /// Loopback audio feeds opened for the running stream targets. Each entry
+    /// is closed when streaming stops so ffmpeg can finalise its output.
+    std::vector<quint16> streamingAudioPorts;
     bool modified = false;
     QMenu* recentMenu = nullptr;
     std::vector<ShortcutBinding> shortcuts;
@@ -284,6 +280,9 @@ MainWindow::MainWindow(bool restoreSession, QWidget* parent)
     impl_->audio = &app.services().get<services::AudioService>();
 
     impl_->compositor = std::make_unique<Compositor>();
+    impl_->visca = std::make_unique<ViscaClient>();
+    impl_->ptz = std::make_unique<services::PtzService>(app.events(), impl_->visca.get());
+    impl_->dataSources = std::make_unique<services::DataSourceService>(app.events(), this);
     impl_->recorder = new Recorder(this);
     impl_->meter = new AudioMeter(this);
     impl_->audioEngine = &programAudioEngine();
@@ -328,6 +327,13 @@ MainWindow::MainWindow(bool restoreSession, QWidget* parent)
     impl_->secondTimer->setInterval(500);
     connect(impl_->secondTimer, &QTimer::timeout, this, &MainWindow::refreshStatus);
     impl_->secondTimer->start();
+
+    // Encoder fallbacks and reconnect notices are operator facing, so they go
+    // to the status bar as well as the log.
+    connect(impl_->recorder, &Recorder::streamMessage, this, [this](const QString& text) {
+        statusBar()->showMessage(text, 12000);
+    });
+    connect(impl_->recorder, &Recorder::streamHealthChanged, this, &MainWindow::refreshStatus);
 
     // Fader drags emit many values; writing the project JSON on every step
     // would stall the UI thread, so coalesce the writes.
@@ -495,6 +501,9 @@ void MainWindow::buildLayout()
     programLayout->setContentsMargins(1, 1, 1, 1);
     impl_->program = new StageView(StageView::Role::Program, programFrame);
     impl_->program->setObjectName("programStage");
+    connect(impl_->program, &StageView::strokeStarted, this, &MainWindow::onStrokeStarted);
+    connect(impl_->program, &StageView::strokeMoved, this, &MainWindow::onStrokeMoved);
+    connect(impl_->program, &StageView::strokeEnded, this, &MainWindow::onStrokeEnded);
     programLayout->addWidget(impl_->program);
 
     monitors->addWidget(previewFrame, 1);
@@ -830,6 +839,25 @@ void MainWindow::buildMenus()
     output->addSeparator();
     output->addAction(tr("Overlay Settings…"), this, &MainWindow::onOverlaySettings);
     output->addSeparator();
+
+    auto* tools = menuBar()->addMenu(tr("&Tools"));
+    addShortcutAction(tools, "tools.ptz", tr("PTZ Controls…"), tr("Control a PTZ camera"),
+        QKeySequence(QStringLiteral("Ctrl+Alt+P")), [this] { onPtz(); });
+    tools->addSeparator();
+    impl_->telestratorAction = new QAction(tr("Telestrator"), this);
+    impl_->telestratorAction->setCheckable(true);
+    impl_->telestratorAction->setObjectName("telestratorAction");
+    tools->addAction(impl_->telestratorAction);
+    registerShortcutAction(impl_->telestratorAction, "tools.telestrator",
+        tr("Telestrator"), QKeySequence(QStringLiteral("Ctrl+Alt+T")));
+    connect(impl_->telestratorAction, &QAction::toggled, this,
+        [this](bool on) { setTelestratorActive(on); });
+    addShortcutAction(tools, "tools.telestrator.clear", tr("Clear Annotations"),
+        tr("Clear the annotations"), QKeySequence(), [this] {
+            impl_->telestrator.clear();
+            impl_->telestratorClock.restart();
+            statusBar()->showMessage(tr("Annotations cleared."), 2000);
+        });
     addShortcutAction(output, "output.snapshot", tr("Save Program &Snapshot"),
         tr("Save a program snapshot"), QKeySequence(QStringLiteral("Ctrl+Shift+P")),
         [this] { onSnapshot(); });
@@ -888,6 +916,45 @@ void MainWindow::connectSignals()
     connect(impl_->transitionBar, &TransitionBar::durationChanged, this, [this](int ms) {
         impl_->transition->setDuration(static_cast<std::uint32_t>(ms));
         impl_->project.transitionDurationMs = static_cast<std::uint32_t>(ms);
+        persistProject();
+    });
+    connect(impl_->transitionBar, &TransitionBar::stingerClipRequested, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Choose Stinger Clip"),
+            impl_->project.stinger.path.empty() ? QString()
+                                                : QString::fromStdString(impl_->project.stinger.path),
+            tr("Video files (*.mp4 *.mov *.webm *.mkv *.avi);;All files (*)"));
+        if (path.isEmpty()) {
+            return;
+        }
+        core::StingerSlot slot = impl_->project.stinger;
+        slot.path = path.toStdString();
+        // The transition has to run for the whole clip, so the clip's own
+        // length replaces the bar's duration.
+        const int length = probeStingerDurationMs(path);
+        if (length > 0) {
+            slot.durationMs = length;
+            if (slot.cutPointMs > length) {
+                slot.cutPointMs = length / 2;
+            }
+        }
+        impl_->project.stinger = slot;
+        impl_->transition->setStinger(slot);
+        impl_->transitionBar->setStinger(slot);
+        if (length > 0) {
+            impl_->transitionBar->setDurationMs(length);
+        } else {
+            statusBar()->showMessage(
+                tr("The clip length could not be read; the transition keeps its duration."),
+                6000);
+        }
+        persistProject();
+    });
+    connect(impl_->transitionBar, &TransitionBar::stingerChanged, this, [this] {
+        core::StingerSlot slot = impl_->transitionBar->stinger();
+        slot.path = impl_->project.stinger.path;
+        slot.durationMs = impl_->project.stinger.durationMs;
+        impl_->project.stinger = slot;
+        impl_->transition->setStinger(slot);
         persistProject();
     });
 
@@ -969,6 +1036,7 @@ void MainWindow::connectSignals()
     connect(impl_->inputsPanel, &InputPanel::removeRequested, this, &MainWindow::onInputRemove);
     connect(impl_->inputsPanel, &InputPanel::propertiesRequested, this,
         &MainWindow::onInputProperties);
+    connect(impl_->inputsPanel, &InputPanel::ptzRequested, this, &MainWindow::onPtz);
 
     connect(impl_->mixer, &MixerPanel::gainChanged, this,
         [this](const QString& id, float gain) {
@@ -997,6 +1065,35 @@ void MainWindow::connectSignals()
         [this](const QString& id, bool solo) {
             impl_->audio->setSolo(id.toStdString(), solo);
         });
+    connect(impl_->mixer, &MixerPanel::panChanged, this,
+        [this](const QString& id, float pan) {
+            impl_->audio->setPan(id.toStdString(), pan);
+            schedulePersist();
+        });
+    connect(impl_->mixer, &MixerPanel::routingChanged, this,
+        [this](const QString& id, std::uint32_t mask) {
+            impl_->audio->setMixerMask(id.toStdString(), mask);
+            schedulePersist();
+        });
+    connect(impl_->mixer, &MixerPanel::dspChanged, this,
+        [this](const QString& id, const core::AudioChannelDspState& dsp) {
+            impl_->audio->setDsp(id.toStdString(), dsp);
+            schedulePersist();
+        });
+    connect(impl_->mixer, &MixerPanel::busGainChanged, this, [this](int bus, float gainDb) {
+        impl_->audio->setBusGain(static_cast<core::AudioBus>(bus), gainDb);
+        if (impl_->audioEngine) {
+            impl_->audioEngine->setBusStates(impl_->audio->buses());
+        }
+        schedulePersist();
+    });
+    connect(impl_->mixer, &MixerPanel::busMuteChanged, this, [this](int bus, bool muted) {
+        impl_->audio->setBusMuted(static_cast<core::AudioBus>(bus), muted);
+        if (impl_->audioEngine) {
+            impl_->audioEngine->setBusStates(impl_->audio->buses());
+        }
+        schedulePersist();
+    });
 
     connect(impl_->recordButton, &QPushButton::toggled, this, &MainWindow::onRecordToggled);
     connect(impl_->streamButton, &QPushButton::toggled, this, &MainWindow::onStreamToggled);
@@ -1342,6 +1439,20 @@ void MainWindow::applyProject(core::Project project)
             impl_->audio->setMuted(input.id, input.muted);
         }
     }
+    for (const auto& mix : impl_->project.audioMix) {
+        impl_->audio->setPan(mix.inputId, mix.pan);
+        impl_->audio->setMixerMask(mix.inputId, mix.mixerMask);
+        impl_->audio->setDsp(mix.inputId, mix.dsp);
+    }
+    for (int index = 1; index < core::kAudioBusCount; ++index) {
+        impl_->audio->setBusGain(static_cast<core::AudioBus>(index),
+            impl_->project.audioBuses[static_cast<size_t>(index)].gainDb);
+        impl_->audio->setBusMuted(static_cast<core::AudioBus>(index),
+            impl_->project.audioBuses[static_cast<size_t>(index)].muted);
+    }
+    if (impl_->audioEngine) {
+        impl_->audioEngine->setBusStates(impl_->audio->buses());
+    }
 
     if (!impl_->project.programId.empty()
         && impl_->inputService->find(impl_->project.programId)) {
@@ -1353,8 +1464,14 @@ void MainWindow::applyProject(core::Project project)
         impl_->switcher->setPreview(impl_->project.previewId);
     }
 
+    impl_->ptz->setCamera(impl_->project.ptz);
+    impl_->dataSources->setSources(impl_->project.dataSources);
+    impl_->dataSources->start();
+
+    impl_->transition->setStinger(impl_->project.stinger);
     impl_->transition->setKind(impl_->project.transitionKind);
     impl_->transition->setDuration(impl_->project.transitionDurationMs);
+    impl_->transitionBar->setStinger(impl_->project.stinger);
     impl_->transitionBar->setKind(impl_->project.transitionKind);
     impl_->transitionBar->setDurationMs(
         static_cast<int>(impl_->project.transitionDurationMs));
@@ -1497,6 +1614,22 @@ void MainWindow::syncProjectFromServices()
     impl_->project.previewId = state.previewInputId;
     impl_->project.transitionKind = impl_->transition->state().kind;
     impl_->project.transitionDurationMs = impl_->transition->state().durationMs;
+
+    // Pan, routing and the DSP block live in the audio service; gain and mute
+    // are mirrored onto the input descriptor so an older build still opens the
+    // project at a sensible level.
+    impl_->project.audioMix.clear();
+    for (const auto& channel : impl_->audio->channels()) {
+        core::AudioMixState mix;
+        mix.inputId = channel.inputId;
+        mix.pan = channel.pan;
+        mix.mixerMask = channel.mixerMask;
+        mix.dsp = channel.dsp;
+        impl_->project.audioMix.push_back(mix);
+    }
+    impl_->project.audioBuses = impl_->audio->buses();
+    impl_->project.audioBuses[0].gainDb = impl_->settings.masterGainDb;
+    impl_->project.audioBuses[0].muted = impl_->settings.masterMuted;
 }
 
 void MainWindow::writeSession()
@@ -1618,6 +1751,7 @@ void MainWindow::refreshStage()
 void MainWindow::refreshMixer()
 {
     impl_->mixer->setChannels(impl_->inputService->inputs(), impl_->audio->channels());
+    impl_->mixer->setBusStates(impl_->audio->buses());
 }
 
 void MainWindow::refreshThumbnails()
@@ -1664,7 +1798,7 @@ void MainWindow::refreshStatus()
                 ? impl_->recordClock.elapsed()
                 : 0)));
     impl_->streamPill->setText(QString("STREAM %1").arg(elapsed(streaming
-                ? impl_->streamClock.elapsed()
+                ? impl_->recorder->streamingMillis()
                 : 0)));
     setLivePill(impl_->recPill, recording);
     setLivePill(impl_->streamPill, streaming);
@@ -1685,6 +1819,15 @@ void MainWindow::tick()
 {
     const auto all = impl_->inputService->inputs();
     impl_->compositor->refresh(all);
+
+    // Titles read named values from the binding table, so it is refreshed
+    // before anything is rendered this tick.
+    if (impl_->dataSources) {
+        const QHash<QString, QString> values = impl_->dataSources->values();
+        if (values != boundValues()) {
+            setBoundValues(values);
+        }
+    }
 
     if (impl_->playlistRunning && !impl_->project.playlist.manual
         && !impl_->autoRunning && impl_->playlistIndex >= 0
@@ -1727,12 +1870,25 @@ void MainWindow::tick()
         impl_->transition->setPosition(impl_->position);
         impl_->transitionBar->setPosition(impl_->position);
 
+        // A stinger switches at its clip's cut point, which is usually before
+        // the clip ends. Taking here, inside the tick and before the buses are
+        // sampled, is the same order AUTO already uses for its final take.
+        if (impl_->transition->takeCut()) {
+            refreshPanels();
+        }
+
         if (impl_->position >= 1.0F) {
             impl_->autoRunning = false;
             impl_->position = 0.0F;
-            impl_->switcher->take();
+            if (!impl_->transition->cutDone()) {
+                impl_->switcher->take();
+            }
+            impl_->transition->beginTransition();
             impl_->transitionBar->setAutoRunning(false);
             impl_->transitionBar->setPosition(0.0F);
+            if (impl_->stinger) {
+                impl_->stinger->close();
+            }
             refreshPanels();
             persistProject();
         }
@@ -1780,6 +1936,21 @@ void MainWindow::tick()
         programFrame = impl_->compositor->mix(programFrame, previewFrame,
             impl_->transition->state().kind, impl_->position);
     }
+    // The stinger clip covers the mix: it is the animation the operator sees,
+    // and the programme under it has already switched at the clip's cut point.
+    // The frame index comes from the transition position, so a T-Bar scrub and
+    // an AUTO run stay in step with the same clock.
+    if (impl_->stinger && impl_->stinger->isOpen() && impl_->position > 0.0F) {
+        const qint64 elapsed = static_cast<qint64>(impl_->position
+            * static_cast<float>(std::max<std::uint32_t>(
+                impl_->transition->state().durationMs, 1)));
+        const QImage clip = impl_->stinger->frameForElapsed(elapsed);
+        if (!clip.isNull()) {
+            QPainter painter(&programFrame);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            painter.drawImage(QRectF(0, 0, programFrame.width(), programFrame.height()), clip);
+        }
+    }
     impl_->program->setTransition(impl_->position);
 
     // Downstream overlays sit above the transition but below fade-to-black,
@@ -1795,6 +1966,15 @@ void MainWindow::tick()
 
     if (impl_->alert.active()) {
         programFrame = impl_->alert.compose(programFrame);
+    }
+
+    // Annotations sit above the overlays and the alert, because they are the
+    // operator's own commentary on the finished picture. They stay out of the
+    // MultiCorder clean path below, which re-renders each source.
+    if (impl_->telestratorActive || !impl_->telestrator.empty()) {
+        impl_->telestrator.tick(impl_->telestratorClock.elapsed());
+        programFrame = impl_->telestrator.compose(programFrame,
+            impl_->telestratorClock.elapsed());
     }
 
     if (impl_->ftb) {
@@ -1823,6 +2003,13 @@ void MainWindow::tick()
         impl_->audioEngine->setChannels(impl_->audio->channels());
         impl_->mixer->setMasterLevel(impl_->audioEngine->masterLevelDb());
         impl_->mixer->setChannelLevels(impl_->audioEngine->channelLevels());
+        impl_->mixer->setChannelMeters(impl_->audioEngine->channelMeters());
+        std::array<float, core::kAudioBusCount> busLevels {};
+        for (int index = 0; index < core::kAudioBusCount; ++index) {
+            busLevels[static_cast<size_t>(index)]
+                = impl_->audioEngine->busLevelDb(static_cast<core::AudioBus>(index));
+        }
+        impl_->mixer->setBusLevels(busLevels);
     }
 
     const int thumbnailEvery = std::max(1,
@@ -1836,6 +2023,9 @@ void MainWindow::onCut()
 {
     impl_->autoRunning = false;
     impl_->transitionBar->setAutoRunning(false);
+    if (impl_->stinger) {
+        impl_->stinger->close();
+    }
     impl_->switcher->cut();
     resetTransition();
     refreshPanels();
@@ -1847,9 +2037,105 @@ void MainWindow::onAuto()
     if (impl_->autoRunning) {
         return;
     }
+    impl_->transition->beginTransition();
     impl_->autoRunning = true;
     impl_->autoClock.restart();
     impl_->transitionBar->setAutoRunning(true);
+
+    if (impl_->transition->state().kind != core::TransitionKind::Stinger) {
+        if (impl_->stinger) {
+            impl_->stinger->close();
+        }
+        return;
+    }
+
+    // The stinger decoder is opened for the run and closed when it ends, so an
+    // idle Mixvera never holds a decode process.
+    const core::StingerSlot& slot = impl_->transition->stinger();
+    if (slot.path.empty()) {
+        statusBar()->showMessage(tr("Choose a stinger clip on the transition bar first."),
+            6000);
+        return;
+    }
+    if (!impl_->stinger) {
+        impl_->stinger = std::make_unique<StingerPlayer>();
+        connect(impl_->stinger.get(), &StingerPlayer::message, this,
+            [this](const QString& text) { statusBar()->showMessage(text, 8000); });
+        impl_->stinger->setAudioSink([this](const QByteArray& pcm) {
+            if (!impl_->audioEngine) {
+                return;
+            }
+            // The clip joins the mixer under its own id, so its fader, routing
+            // and DSP behave like any other input.
+            QAudioFormat format;
+            format.setSampleRate(AudioEngine::kSampleRate);
+            format.setChannelCount(AudioEngine::kChannels);
+            format.setSampleFormat(QAudioFormat::Int16);
+            impl_->audioEngine->submit("stinger", format, pcm);
+        });
+    }
+    impl_->stinger->setAudioMode(slot.audio);
+    QString error;
+    // open() starts the decoder from the first frame, and the clock that
+    // indexes it was restarted just above, so no separate rewind is needed.
+    if (!impl_->stinger->open(QString::fromStdString(slot.path),
+            impl_->compositor->canvasSize(), std::max(1, impl_->project.fps), &error)) {
+        statusBar()->showMessage(error, 8000);
+    }
+}
+
+void MainWindow::onPtz()
+{
+    PtzDialog dialog(impl_->ptz.get(), this);
+    dialog.exec();
+    // The dialog writes the camera live; storing the block keeps the address
+    // and presets with the project.
+    impl_->project.ptz = dialog.camera();
+    persistProject();
+}
+
+void MainWindow::setTelestratorActive(bool active)
+{
+    impl_->telestratorActive = active;
+    impl_->program->setDrawingEnabled(active);
+    if (impl_->outputWindow) {
+        impl_->outputWindow->setDrawingEnabled(active);
+    }
+    if (!active) {
+        impl_->telestrator.endStroke(impl_->telestratorClock.elapsed());
+    }
+    if (impl_->telestratorAction && impl_->telestratorAction->isChecked() != active) {
+        QSignalBlocker blocker(impl_->telestratorAction);
+        impl_->telestratorAction->setChecked(active);
+    }
+    statusBar()->showMessage(active
+            ? tr("Telestrator on: draw on the program monitor or the external output.")
+            : tr("Telestrator off."),
+        4000);
+}
+
+void MainWindow::onStrokeStarted(QPointF point)
+{
+    if (!impl_->telestratorActive) {
+        return;
+    }
+    impl_->telestrator.beginStroke(point, impl_->telestratorClock.elapsed());
+}
+
+void MainWindow::onStrokeMoved(QPointF point)
+{
+    if (!impl_->telestratorActive) {
+        return;
+    }
+    impl_->telestrator.extendStroke(point);
+}
+
+void MainWindow::onStrokeEnded()
+{
+    if (!impl_->telestratorActive) {
+        return;
+    }
+    impl_->telestrator.endStroke(impl_->telestratorClock.elapsed());
 }
 
 void MainWindow::onTbarMoved(float position)
@@ -1860,6 +2146,34 @@ void MainWindow::onTbarMoved(float position)
     impl_->position = std::clamp(position, 0.0F, 1.0F);
     impl_->transition->setPosition(impl_->position);
     impl_->transitionBar->setPosition(impl_->position);
+
+    // Scrubbing a stinger with the T-Bar needs the clip loaded too, and the
+    // decoder is only opened on demand.
+    if (impl_->transition->state().kind == core::TransitionKind::Stinger
+        && impl_->position > 0.0F && (!impl_->stinger || !impl_->stinger->isOpen())) {
+        const core::StingerSlot& slot = impl_->transition->stinger();
+        if (!slot.path.empty()) {
+            if (!impl_->stinger) {
+                impl_->stinger = std::make_unique<StingerPlayer>();
+                connect(impl_->stinger.get(), &StingerPlayer::message, this,
+                    [this](const QString& text) { statusBar()->showMessage(text, 8000); });
+                impl_->stinger->setAudioSink([this](const QByteArray& pcm) {
+                    if (!impl_->audioEngine) {
+                        return;
+                    }
+                    QAudioFormat format;
+                    format.setSampleRate(AudioEngine::kSampleRate);
+                    format.setChannelCount(AudioEngine::kChannels);
+                    format.setSampleFormat(QAudioFormat::Int16);
+                    impl_->audioEngine->submit("stinger", format, pcm);
+                });
+            }
+            impl_->stinger->setAudioMode(slot.audio);
+            QString error;
+            impl_->stinger->open(QString::fromStdString(slot.path),
+                impl_->compositor->canvasSize(), std::max(1, impl_->project.fps), &error);
+        }
+    }
 }
 
 void MainWindow::onTbarReleased()
@@ -1867,9 +2181,14 @@ void MainWindow::onTbarReleased()
     if (impl_->autoRunning) {
         return;
     }
-    if (impl_->position >= 0.5F) {
+    // The T-Bar shares the transition's completion rule: a stinger completes
+    // at its cut point, everything else at half way.
+    const bool completed = impl_->transition->cutDone()
+        || impl_->position >= impl_->transition->releasePosition();
+    if (completed && !impl_->transition->cutDone()) {
         impl_->switcher->take();
     }
+    impl_->transition->beginTransition();
     resetTransition();
     refreshPanels();
     persistProject();
@@ -2122,6 +2441,7 @@ void MainWindow::onTitleAction(const QString& id, const QString& action)
         QHash<QString, QString> texts;
         QHash<QString, QColor> colours;
         QHash<QString, QString> images;
+        QHash<QString, QString> effectValues;
         for (const auto& entry : copy.params) {
             const QString key = QString::fromStdString(entry.first);
             const QString value = QString::fromStdString(entry.second);
@@ -2134,20 +2454,25 @@ void MainWindow::onTitleAction(const QString& id, const QString& action)
                 }
             } else if (key.startsWith(QLatin1String(title_params::kImagePrefix))) {
                 images.insert(key.mid(11), value);
+            } else if (key.startsWith(QLatin1String(title_params::kEffectPrefix))) {
+                effectValues.insert(key.mid(12), value);
             }
         }
-        TitleElementDialog dialog(package, texts, colours, images, canvasSize(), this);
+        TitleElementDialog dialog(package, texts, colours, images, canvasSize(), this,
+            effectValues);
         if (dialog.exec() != QDialog::Accepted) {
             return;
         }
         texts = dialog.textValues();
         colours = dialog.colourValues();
         images = dialog.imageValues();
+        effectValues = dialog.effectValues();
         for (auto it = copy.params.begin(); it != copy.params.end();) {
             const QString key = QString::fromStdString(it->first);
             if (key.startsWith(QLatin1String(title_params::kTextPrefix))
                 || key.startsWith(QLatin1String(title_params::kColourPrefix))
-                || key.startsWith(QLatin1String(title_params::kImagePrefix))) {
+                || key.startsWith(QLatin1String(title_params::kImagePrefix))
+                || key.startsWith(QLatin1String(title_params::kEffectPrefix))) {
                 it = copy.params.erase(it);
             } else {
                 ++it;
@@ -2163,6 +2488,10 @@ void MainWindow::onTitleAction(const QString& id, const QString& action)
         }
         for (auto it = images.constBegin(); it != images.constEnd(); ++it) {
             copy.params[title_params::imageKey(it.key()).toStdString()]
+                = it.value().toStdString();
+        }
+        for (auto it = effectValues.constBegin(); it != effectValues.constEnd(); ++it) {
+            copy.params[title_params::effectKey(it.key()).toStdString()]
                 = it.value().toStdString();
         }
         impl_->inputService->update(copy);
@@ -2395,6 +2724,9 @@ void MainWindow::resetTransition()
     impl_->position = 0.0F;
     impl_->transition->setPosition(0.0F);
     impl_->transitionBar->setPosition(0.0F);
+    if (impl_->stinger) {
+        impl_->stinger->close();
+    }
 }
 
 void MainWindow::onSceneSelected(const QString& id)
@@ -2820,7 +3152,8 @@ void MainWindow::onRecordToggled(bool start)
         options.fragmented = impl_->project.outputs.recordingFragmented;
         options.container = container;
         if (impl_->settings.recordAudio && impl_->audioEngine) {
-            impl_->recordingAudioPort = impl_->audioEngine->openProgramFeed();
+            impl_->recordingAudioPort = impl_->audioEngine->openBusFeed(
+                impl_->project.recordingBus);
             options.audioPort = impl_->recordingAudioPort;
             options.audioBitrateKbps = impl_->project.outputs.audioBitrateKbps;
         }
@@ -2853,38 +3186,65 @@ void MainWindow::onRecordToggled(bool start)
 void MainWindow::onStreamToggled(bool start)
 {
     if (start) {
-        QString url = QString::fromStdString(impl_->project.outputs.streamUrl);
-        const QString key = QString::fromStdString(impl_->project.outputs.streamKey);
-        url = composeStreamUrl(url, key);
-        if (url.isEmpty()) {
+        std::vector<core::ProjectStreamTarget> enabled;
+        for (const auto& target : impl_->project.outputs.streamTargets) {
+            if (target.enabled) {
+                enabled.push_back(target);
+            }
+        }
+        if (enabled.empty()) {
             QMessageBox::information(this, tr("Stream"),
-                tr("Configure a stream URL in Settings before streaming."));
+                tr("Add at least one stream target in Settings before streaming."));
             QSignalBlocker blocker(impl_->streamButton);
             impl_->streamButton->setChecked(false);
             onSettings();
             return;
         }
+        impl_->recorder->setStreamTargets(enabled);
+
+        // One loopback feed per distinct bus. Targets that share a bus share a
+        // feed, so the mix is rendered once no matter how many destinations use
+        // it.
+        const bool audio = impl_->settings.recordAudio && impl_->audioEngine;
+        std::map<core::AudioBus, quint16> feeds;
+        const Recorder::AudioFeedResolver resolve = [&](core::AudioBus bus) -> quint16 {
+            if (!audio) {
+                return 0;
+            }
+            const auto found = feeds.find(bus);
+            if (found != feeds.end()) {
+                return found->second;
+            }
+            const quint16 port = impl_->audioEngine->openBusFeed(bus);
+            feeds.emplace(bus, port);
+            if (port != 0) {
+                impl_->streamingAudioPorts.push_back(port);
+            }
+            return port;
+        };
+
         QString error;
-        RecordingOptions options;
-        options.audioBitrateKbps = impl_->project.outputs.audioBitrateKbps;
-        if (impl_->settings.recordAudio && impl_->audioEngine) {
-            impl_->streamingAudioPort = impl_->audioEngine->openProgramFeed();
-            options.audioPort = impl_->streamingAudioPort;
-        }
-        if (!impl_->recorder->startStreaming(url,
+        if (!impl_->recorder->startStreaming(
                 QSize(impl_->project.canvasWidth, impl_->project.canvasHeight),
-                impl_->project.fps, options, &error)) {
+                impl_->project.fps, resolve, &error)) {
+            for (const quint16 port : impl_->streamingAudioPorts) {
+                impl_->audioEngine->closeProgramFeed(port);
+            }
+            impl_->streamingAudioPorts.clear();
             QMessageBox::warning(this, tr("Stream"), error);
             QSignalBlocker blocker(impl_->streamButton);
             impl_->streamButton->setChecked(false);
             return;
         }
-        impl_->streamClock.restart();
     } else {
-        if (impl_->audioEngine && impl_->streamingAudioPort != 0) {
-            impl_->audioEngine->closeProgramFeed(impl_->streamingAudioPort);
-            impl_->streamingAudioPort = 0;
+        // Ending the audio feeds first lets ffmpeg finalise the container
+        // instead of being killed mid-write.
+        if (impl_->audioEngine) {
+            for (const quint16 port : impl_->streamingAudioPorts) {
+                impl_->audioEngine->closeProgramFeed(port);
+            }
         }
+        impl_->streamingAudioPorts.clear();
         impl_->recorder->stopStreaming();
     }
     refreshStatus();
@@ -3026,6 +3386,10 @@ void MainWindow::openExternalOutput()
     impl_->outputWindow = window;
     window->setHideCursor(impl_->project.outputs.externalHideCursor);
     window->setAlwaysOnTop(impl_->project.outputs.externalAlwaysOnTop);
+    window->setDrawingEnabled(impl_->telestratorActive);
+    connect(window, &ProgramOutputWindow::strokeStarted, this, &MainWindow::onStrokeStarted);
+    connect(window, &ProgramOutputWindow::strokeMoved, this, &MainWindow::onStrokeMoved);
+    connect(window, &ProgramOutputWindow::strokeEnded, this, &MainWindow::onStrokeEnded);
 
     const auto screens = QGuiApplication::screens();
     QScreen* target = nullptr;
@@ -3128,6 +3492,11 @@ void MainWindow::onSettings()
     dialog.setLanguage(storedLanguage);
     dialog.setTheme(originalTheme);
     dialog.setAppSettings(impl_->settings);
+    dialog.setRecordingBus(impl_->project.recordingBus);
+    dialog.setStreamTargets(impl_->project.outputs.streamTargets);
+    dialog.setServices(impl_->ptz.get(), impl_->dataSources.get());
+    dialog.setPtzCamera(impl_->project.ptz);
+    dialog.setDataSources(impl_->project.dataSources);
     connect(&dialog, &SettingsDialog::themePreviewRequested, this,
         [this](theme::ThemeId id) { applyTheme(id); });
     connect(&dialog, &SettingsDialog::tallyTestRequested, this,
@@ -3184,11 +3553,21 @@ void MainWindow::onSettings()
     impl_->project.outputs.recordingBitrateKbps = dialog.recordingBitrateKbps();
     impl_->project.outputs.recordingContainer = dialog.recordingContainer().toStdString();
     impl_->project.outputs.recordingFragmented = dialog.recordingFragmented();
+    impl_->project.recordingBus = dialog.recordingBus();
     impl_->project.outputs.externalScreen = dialog.externalScreen();
     impl_->project.outputs.externalAlwaysOnTop = dialog.externalAlwaysOnTop();
     impl_->project.outputs.externalHideCursor = dialog.externalHideCursor();
     impl_->project.outputs.streamUrl = dialog.streamUrl().toStdString();
     impl_->project.outputs.streamKey = dialog.streamKey().toStdString();
+    impl_->project.outputs.streamTargets = dialog.streamTargets();
+    impl_->project.ptz = dialog.ptzCamera();
+    impl_->project.dataSources = dialog.dataSources();
+    if (impl_->ptz) {
+        impl_->ptz->setCamera(impl_->project.ptz);
+    }
+    if (impl_->dataSources) {
+        impl_->dataSources->setSources(impl_->project.dataSources);
+    }
 
     if (impl_->outputWindow) {
         impl_->outputWindow->setHideCursor(impl_->project.outputs.externalHideCursor);
@@ -3232,7 +3611,9 @@ void MainWindow::applyAppSettings()
     if (impl_->audioEngine) {
         impl_->audioEngine->setMasterGain(impl_->settings.masterGainDb);
         impl_->audioEngine->setMasterMuted(impl_->settings.masterMuted);
+        impl_->audioEngine->setBusStates(impl_->audio->buses());
         impl_->audioEngine->setChannels(impl_->audio->channels());
+        impl_->mixer->setBusStates(impl_->audio->buses());
         QString error;
         if (!impl_->audioEngine->start(&error)) {
             statusBar()->showMessage(tr("Audio engine: %1").arg(error), 8000);

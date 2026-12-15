@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(Mixvera
-    VERSION 0.9.0
+    VERSION 0.9.1
     DESCRIPTION "Mixvera professional live production switcher"
     LANGUAGES CXX)
 
@@ -62,6 +62,7 @@ if(MIXVERA_BUILD_UI)
         src/mixvera/ui/scene_panel.cpp
         src/mixvera/ui/input_panel.cpp
         src/mixvera/ui/mixer_panel.cpp
+        src/mixvera/ui/audio_dsp_panel.cpp
         src/mixvera/ui/multiview_window.cpp
         src/mixvera/ui/overlay_settings_dialog.cpp
         src/mixvera/ui/program_output_window.cpp
@@ -71,6 +72,7 @@ if(MIXVERA_BUILD_UI)
         src/mixvera/ui/playlist_dialog.cpp
         src/mixvera/ui/recording_info_dialog.cpp
         src/mixvera/ui/settings_dialog.cpp
+        src/mixvera/ui/stream_targets_dialog.cpp
         src/mixvera/ui/title_element_dialog.cpp
         src/mixvera/ui/media/source_providers.cpp
         src/mixvera/ui/media/live_providers.cpp
@@ -78,12 +80,25 @@ if(MIXVERA_BUILD_UI)
         src/mixvera/ui/media/replay_buffer.cpp
         src/mixvera/ui/media/audio_monitor.cpp
         src/mixvera/ui/media/title_package.cpp
+        src/mixvera/ui/media/title_effects.cpp
         src/mixvera/ui/media/qr_encoder.cpp
         src/mixvera/ui/media/chroma_key.cpp
+        src/mixvera/ui/media/chroma_region.cpp
         src/mixvera/ui/media/input_effects.cpp
         src/mixvera/ui/media/compositor.cpp
         src/mixvera/ui/media/recorder.cpp
+        src/mixvera/ui/media/encoder_probe.cpp
+        src/mixvera/ui/media/stream_output.cpp
+        src/mixvera/ui/media/stinger_transition.cpp
+        src/mixvera/ui/media/visca_client.cpp
+        src/mixvera/ui/media/telestrator.cpp
+        src/mixvera/ui/media/data_binding.cpp
+        src/mixvera/services/ptz_service.cpp
+        src/mixvera/services/data_source_service.cpp
+        src/mixvera/ui/ptz_dialog.cpp
+        src/mixvera/ui/data_source_dialog.cpp
         src/mixvera/ui/media/audio_meter.cpp
+        src/mixvera/ui/media/audio_dsp.cpp
         src/mixvera/ui/media/audio_engine.cpp
         src/mixvera/ui/media/media_audio.cpp
         src/mixvera/ui/platform/win_capture.cpp

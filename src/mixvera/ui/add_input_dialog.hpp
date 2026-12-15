@@ -175,6 +175,12 @@ private:
     QSpinBox* chromaSimilarity_ = nullptr;
     QSpinBox* chromaSmoothness_ = nullptr;
     QSpinBox* chromaSpill_ = nullptr;
+    QComboBox* chromaRegionMode_ = nullptr;
+    QSpinBox* chromaRegionX_ = nullptr;
+    QSpinBox* chromaRegionY_ = nullptr;
+    QSpinBox* chromaRegionW_ = nullptr;
+    QSpinBox* chromaRegionH_ = nullptr;
+    QLineEdit* chromaRegionPoints_ = nullptr;
     QColor chromaValue_ = QColor("#00ff00");
 
     QHash<QString, QString> elementTexts_;

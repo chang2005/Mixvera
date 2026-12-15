@@ -2,6 +2,10 @@
 
 #include "mixvera/ui/media/ndi_runtime.hpp"
 #include "mixvera/ui/media/recorder.hpp"
+#include "mixvera/ui/media/stream_output.hpp"
+#include "mixvera/ui/data_source_dialog.hpp"
+#include "mixvera/ui/ptz_dialog.hpp"
+#include "mixvera/ui/stream_targets_dialog.hpp"
 
 #include <QAbstractItemView>
 #include <QAudioDevice>
@@ -262,10 +266,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         {tr("Options"), buildOptionsPage()},
         {tr("Performance"), buildPerformancePage()},
         {tr("Decoders"), buildDecodersPage()},
+        {tr("PTZ"), buildPtzPage()},
+        {tr("Data Sources"), buildDataSourcePage()},
         {tr("Recording"), buildRecordingPage()},
         {tr("External Output"), buildExternalPage()},
         {tr("Audio"), buildAudioPage()},
+        {tr("Audio DSP"), buildAudioDspPage()},
         {tr("Audio Output"), buildAudioOutputPage()},
+        {tr("Stream Targets"), buildStreamTargetsPage()},
         {tr("Web Controller"), buildWebControllerPage()},
         {tr("Tally Lights"), buildTallyPage()},
         {tr("Shortcuts"), buildShortcutsPage()},
@@ -632,17 +640,106 @@ QWidget* SettingsDialog::buildAudioPage()
     layout->addWidget(mixCard);
 
     QVBoxLayout* limitBody = nullptr;
-    auto* limitCard = makeCard(tr("CURRENT LIMITATION"), content, &limitBody);
-    auto* warning = note(tr("The bus sums and clips at 0 dBFS. It has no EQ, compression, "
-                            "limiter, aux sends or multiple buses; input audio is taken from "
-                            "the media player tap or the chosen capture device."),
-        limitCard);
-    limitBody->addWidget(warning);
+    auto* limitCard = makeCard(tr("SIGNAL PATH"), content, &limitBody);
+    limitBody->addWidget(note(tr("Each input runs high-pass, low-pass, four bands of "
+                                 "parametric EQ, a noise gate and a compressor before its pan "
+                                 "and fader. Every input then feeds the master bus and any of "
+                                 "the five aux buses it is routed to. Open DSP on a mixer strip "
+                                 "to edit that chain, and see the Audio DSP page for the buses."),
+        limitCard));
+    limitBody->addWidget(note(tr("Input audio is taken from the media player tap or the chosen "
+                                 "capture device; the engine runs at 48 kHz and the master bus "
+                                 "is held below full scale by a limiter."),
+        limitCard));
     layout->addWidget(limitCard);
 
     return pageShell(tr("Audio"),
-        tr("Programme bus sources, per-channel gain and the current audio boundaries."),
+        tr("Programme bus sources, per-channel gain and where the signal goes next."),
         content);
+}
+
+QWidget* SettingsDialog::buildAudioDspPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* chainBody = nullptr;
+    auto* chainCard = makeCard(tr("INPUT CHAIN"), content, &chainBody);
+    auto* chainForm = makeForm();
+    chainForm->addRow(tr("Order"), note(tr("High-pass → low-pass → four parametric EQ bands → "
+                                           "noise gate → compressor → pan → fader → bus send. "
+                                           "The order is fixed; each stage can be bypassed on its "
+                                           "own."),
+                                chainCard));
+    chainForm->addRow(tr("Filters"), note(tr("High-pass and low-pass are 12 dB/octave. A cutoff of "
+                                             "Off disables the stage entirely, so an unused filter "
+                                             "costs no CPU."),
+                                  chainCard));
+    chainForm->addRow(tr("EQ"), note(tr("Four bands, ±18 dB, Q 0.2 to 8. The engine recomputes "
+                                        "coefficients only when a parameter actually changes."),
+                            chainCard));
+    chainBody->addLayout(chainForm);
+    chainBody->addWidget(note(tr("Open a channel's DSP editor from the DSP button on its mixer "
+                                 "strip. The button stays lit while the chain is active."),
+        chainCard));
+    layout->addWidget(chainCard);
+
+    QVBoxLayout* dynamicBody = nullptr;
+    auto* dynamicCard = makeCard(tr("GATE AND COMPRESSOR"), content, &dynamicBody);
+    auto* dynamicForm = makeForm();
+    dynamicForm->addRow(tr("Gate"), note(tr("Downward expander. Threshold -80 to 0 dBFS, range 0 to "
+                                            "80 dB. Opens within 5 ms of the signal crossing the "
+                                            "threshold."),
+                                dynamicCard));
+    dynamicForm->addRow(tr("Compressor"), note(tr("Soft knee of 6 dB. Threshold -60 to 0 dBFS, ratio "
+                                                  "1:1 to 20:1, make-up 0 to 24 dB. Gain reduction "
+                                                  "is shown on the channel strip."),
+                                      dynamicCard));
+    dynamicBody->addLayout(dynamicForm);
+    layout->addWidget(dynamicCard);
+
+    QVBoxLayout* busBody = nullptr;
+    auto* busCard = makeCard(tr("BUSES"), content, &busBody);
+    auto* busForm = makeForm();
+    busForm->addRow(tr("Count"), note(tr("Six buses: the master programme bus and AUX 1–5. An input "
+                                         "can feed any combination of them from the PGM / AUX "
+                                         "routing row on its strip."),
+                              busCard));
+    busForm->addRow(tr("Sends"), note(tr("Every send is post-fader and, for the AUX buses, before "
+                                         "the master fader. Each AUX has its own level and mute in "
+                                         "the send rack."),
+                              busCard));
+    busForm->addRow(tr("Limiter"), note(tr("The master bus runs a zero-latency feedback peak limiter "
+                                           "at -0.5 dBFS. There is no look-ahead: look-ahead would "
+                                           "delay the mix against the picture, so the limiter "
+                                           "reacts on the sample that overshoots rather than "
+                                           "before it."),
+                             busCard));
+    busBody->addLayout(busForm);
+    layout->addWidget(busCard);
+
+    QVBoxLayout* recBody = nullptr;
+    auto* recCard = makeCard(tr("RECORDING SOURCE"), content, &recBody);
+    auto* recForm = makeForm();
+    recordingBus_ = new QComboBox(recCard);
+    recordingBus_->setObjectName("recordingBus");
+    for (int index = 0; index < core::kAudioBusCount; ++index) {
+        recordingBus_->addItem(QString::fromLatin1(core::audioBusName(
+                                   static_cast<core::AudioBus>(index))),
+            index);
+    }
+    recordingBus_->setToolTip(tr("Which bus the recorder and the streamer carry."));
+    recForm->addRow(tr("Bus"), recordingBus_);
+    recBody->addLayout(recForm);
+    recBody->addWidget(note(tr("The recorder and the streamer each open their own feed on the "
+                               "chosen bus, so stopping one does not interrupt the other."),
+        recCard));
+    layout->addWidget(recCard);
+
+    return pageShell(tr("Audio DSP"),
+        tr("Per-input processing, the six buses and the bus the recorder takes."), content);
 }
 
 QWidget* SettingsDialog::buildRecordingPage()
@@ -950,6 +1047,69 @@ QWidget* SettingsDialog::buildAudioOutputPage()
 
     return pageShell(tr("Audio Output"),
         tr("Programme bus, recording audio and an optional monitoring output."), content);
+}
+
+QWidget* SettingsDialog::buildStreamTargetsPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* targetBody = nullptr;
+    auto* targetCard = makeCard(tr("DESTINATIONS"), content, &targetBody);
+    streamSummary_ = new QLabel(targetCard);
+    streamSummary_->setObjectName("aboutValue");
+    streamSummary_->setWordWrap(true);
+    streamSummary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    targetBody->addWidget(streamSummary_);
+
+    auto* editRow = new QWidget(targetCard);
+    auto* editLayout = new QHBoxLayout(editRow);
+    editLayout->setContentsMargins(0, 0, 0, 0);
+    editLayout->setSpacing(8);
+    streamEdit_ = new QPushButton(tr("Edit Stream Targets…"), editRow);
+    streamEdit_->setObjectName("editStreamTargets");
+    streamEdit_->setCursor(Qt::PointingHandCursor);
+    editLayout->addWidget(streamEdit_);
+    editLayout->addStretch(1);
+    targetBody->addWidget(editRow);
+
+    targetBody->addWidget(note(tr("Each enabled destination gets its own encoder and frame "
+                                  "queue, so a slow or dropping platform never stalls the "
+                                  "others. The first target also feeds the legacy URL and key "
+                                  "above."),
+        targetCard));
+    layout->addWidget(targetCard);
+
+    QVBoxLayout* matrixBody = nullptr;
+    auto* matrixCard = makeCard(tr("PROTOCOL × CODEC"), content, &matrixBody);
+    matrixBody->addWidget(note(tr("H.264 works on RTMP, SRT, UDP, RTP and RTSP. HEVC is allowed "
+                                  "on SRT, UDP and RTP, and over RTMP only when the platform "
+                                  "accepts enhanced RTMP — that path is best effort."),
+        matrixCard));
+    matrixBody->addWidget(note(tr("Encoders are probed once per session. A hardware encoder that "
+                                  "cannot open falls back through the candidate list to "
+                                  "libx264, and the fallback is reported in the status bar."),
+        matrixCard));
+    layout->addWidget(matrixCard);
+
+    layout->addStretch(1);
+
+    connect(streamEdit_, &QPushButton::clicked, this, [this] {
+        StreamTargetsDialog dialog(streamTargets_, fps_->currentData().toInt(), this);
+        if (dialog.exec() != QDialog::Accepted) {
+            return;
+        }
+        streamTargets_ = dialog.targets();
+        updateStreamSummary();
+    });
+
+    updateStreamSummary();
+    return pageShell(tr("Stream Targets"),
+        tr("Every destination Mixvera pushes to while streaming, with its own size, frame "
+           "rate, bitrate, encoder and audio bus."),
+        content);
 }
 
 QWidget* SettingsDialog::buildWebControllerPage()
@@ -1891,12 +2051,250 @@ QString SettingsDialog::recordingContainer() const
 }
 bool SettingsDialog::recordingFragmented() const { return recordingFragmented_->isChecked(); }
 
+void SettingsDialog::setRecordingBus(core::AudioBus bus)
+{
+    const int index = std::clamp(static_cast<int>(bus), 0, core::kAudioBusCount - 1);
+    recordingBus_->setCurrentIndex(recordingBus_->findData(index));
+}
+
+core::AudioBus SettingsDialog::recordingBus() const
+{
+    return static_cast<core::AudioBus>(
+        std::clamp(recordingBus_->currentData().toInt(), 0, core::kAudioBusCount - 1));
+}
+
 QString SettingsDialog::streamUrl() const
 {
     return streamUrl_->text().trimmed();
 }
 
 QString SettingsDialog::streamKey() const { return streamKey_->text().trimmed(); }
+
+QWidget* SettingsDialog::buildPtzPage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* cameraBody = nullptr;
+    auto* cameraCard = makeCard(tr("VISCA OVER IP"), content, &cameraBody);
+    ptzSummary_ = new QLabel(cameraCard);
+    ptzSummary_->setObjectName("aboutValue");
+    ptzSummary_->setWordWrap(true);
+    ptzSummary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    cameraBody->addWidget(ptzSummary_);
+
+    auto* row = new QWidget(cameraCard);
+    auto* rowLayout = new QHBoxLayout(row);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(8);
+    ptzOpen_ = new QPushButton(tr("Open PTZ Controls…"), row);
+    ptzOpen_->setObjectName("openPtz");
+    ptzOpen_->setCursor(Qt::PointingHandCursor);
+    rowLayout->addWidget(ptzOpen_);
+    rowLayout->addStretch(1);
+    cameraBody->addWidget(row);
+    cameraBody->addWidget(note(tr("Mixvera drives PTZ cameras over VISCA over IP on UDP 52381. "
+                                  "ONVIF, vendor SDKs and serial VISCA are not used, so the "
+                                  "camera must have its network control enabled."),
+        cameraCard));
+    layout->addWidget(cameraCard);
+
+    QVBoxLayout* presetBody = nullptr;
+    auto* presetCard = makeCard(tr("PRESETS"), content, &presetBody);
+    presetCard;
+    presetBody->addWidget(note(tr("Six positions are stored in the project. Shift-click a preset "
+                                  "button in the control window to store the camera's current "
+                                  "position there, or click to recall it."),
+        presetCard));
+    layout->addWidget(presetCard);
+    layout->addStretch(1);
+
+    connect(ptzOpen_, &QPushButton::clicked, this, [this] {
+        // Without a live service the dialog still opens on a local one, so the
+        // settings window alone can be used to check a camera's address.
+        core::EventBus localBus;
+        services::PtzService local(localBus, nullptr);
+        local.setCamera(ptz_);
+        services::PtzService& service = ptzService_ ? *ptzService_ : local;
+        if (ptzService_) {
+            ptzService_->setCamera(ptz_);
+        }
+        PtzDialog dialog(&service, this);
+        dialog.exec();
+        // The dialog edits the camera live, so the page only has to refresh its
+        // summary afterwards.
+        ptz_ = dialog.camera();
+        updatePtzSummary();
+    });
+
+    updatePtzSummary();
+    return pageShell(tr("PTZ"),
+        tr("The camera the PTZ controls drive, and the positions stored with this project."),
+        content);
+}
+
+QWidget* SettingsDialog::buildDataSourcePage()
+{
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    QVBoxLayout* sourceBody = nullptr;
+    auto* sourceCard = makeCard(tr("NAMED VALUES"), content, &sourceBody);
+    dataSourceSummary_ = new QLabel(sourceCard);
+    dataSourceSummary_->setObjectName("aboutValue");
+    dataSourceSummary_->setWordWrap(true);
+    dataSourceSummary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    sourceBody->addWidget(dataSourceSummary_);
+
+    auto* row = new QWidget(sourceCard);
+    auto* rowLayout = new QHBoxLayout(row);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(8);
+    dataSourceEdit_ = new QPushButton(tr("Edit Data Sources…"), row);
+    dataSourceEdit_->setObjectName("editDataSources");
+    dataSourceEdit_->setCursor(Qt::PointingHandCursor);
+    rowLayout->addWidget(dataSourceEdit_);
+    rowLayout->addStretch(1);
+    sourceBody->addWidget(row);
+    sourceBody->addWidget(note(tr("A title writes {{name}} in its text and Mixvera replaces it "
+                                  "with the source's current value. A file, an HTTP GET or a "
+                                  "literal can all feed a name; a failed fetch keeps the last "
+                                  "good value and marks it stale."),
+        sourceCard));
+    layout->addWidget(sourceCard);
+    layout->addStretch(1);
+
+    connect(dataSourceEdit_, &QPushButton::clicked, this, [this] {
+        DataSourceDialog dialog(dataSources_, dataSourceService_, this);
+        if (dialog.exec() != QDialog::Accepted) {
+            return;
+        }
+        dataSources_ = dialog.sources();
+        if (dataSourceService_) {
+            dataSourceService_->setSources(dataSources_);
+        }
+        updateDataSourceSummary();
+    });
+
+    updateDataSourceSummary();
+    return pageShell(tr("Data Sources"),
+        tr("Named values that titles can bind, refreshed from a file, a URL or a literal."),
+        content);
+}
+
+void SettingsDialog::setServices(services::PtzService* ptz,
+    services::DataSourceService* dataSources)
+{
+    ptzService_ = ptz;
+    dataSourceService_ = dataSources;
+}
+
+void SettingsDialog::setPtzCamera(const core::PtzCamera& camera)
+{
+    ptz_ = camera;
+    if (ptzService_) {
+        ptzService_->setCamera(camera);
+    }
+    updatePtzSummary();
+}
+
+void SettingsDialog::setDataSources(const std::vector<core::DataSource>& sources)
+{
+    dataSources_ = sources;
+    if (dataSourceService_) {
+        dataSourceService_->setSources(sources);
+    }
+    updateDataSourceSummary();
+}
+
+void SettingsDialog::updatePtzSummary()
+{
+    if (!ptzSummary_) {
+        return;
+    }
+    if (ptz_.address.empty()) {
+        ptzSummary_->setText(tr("No camera configured. Open the PTZ controls to enter an "
+                                "address."));
+        return;
+    }
+    ptzSummary_->setText(tr("%1 — %2:%3, pan speed %4, tilt speed %5, zoom speed %6")
+            .arg(QString::fromStdString(ptz_.name), QString::fromStdString(ptz_.address))
+            .arg(ptz_.port)
+            .arg(ptz_.panSpeed)
+            .arg(ptz_.tiltSpeed)
+            .arg(ptz_.zoomSpeed));
+}
+
+void SettingsDialog::updateDataSourceSummary()
+{
+    if (!dataSourceSummary_) {
+        return;
+    }
+    if (dataSources_.empty()) {
+        dataSourceSummary_->setText(tr("No data sources. A title's {{name}} placeholders stay "
+                                       "as written until a source with that name exists."));
+        return;
+    }
+    QStringList names;
+    for (const auto& source : dataSources_) {
+        names << QStringLiteral("{{%1}}").arg(QString::fromStdString(source.name));
+    }
+    dataSourceSummary_->setText(tr("%n source(s): ", nullptr, static_cast<int>(dataSources_.size()))
+        + names.join(", "));
+}
+
+void SettingsDialog::setStreamTargets(const std::vector<core::ProjectStreamTarget>& targets)
+{
+    streamTargets_ = targets;
+    updateStreamSummary();
+}
+
+std::vector<core::ProjectStreamTarget> SettingsDialog::streamTargets() const
+{
+    return streamTargets_;
+}
+
+void SettingsDialog::updateStreamSummary()
+{
+    if (streamSummary_ == nullptr) {
+        return;
+    }
+    QStringList lines;
+    int enabled = 0;
+    for (const core::ProjectStreamTarget& target : streamTargets_) {
+        if (!target.enabled) {
+            continue;
+        }
+        ++enabled;
+        const QString url = QString::fromStdString(target.url);
+        const StreamProtocol detected = streamProtocol(url);
+        const QString protocol = url.isEmpty()
+            ? tr("no URL")
+            : detected == StreamProtocol::Other ? tr("Unknown")
+                                                : streamProtocolName(detected);
+        const QString codec = QString::fromStdString(target.codec).toUpper();
+        const QString size = target.scaleHeight > 0 ? QString("%1p").arg(target.scaleHeight)
+                                                    : tr("canvas");
+        const QString encoder = QString::fromStdString(target.encoder);
+        lines << tr("%1 — %2, %3, %4, %5 kbps, %6%7")
+                     .arg(QString::fromStdString(target.name), protocol, codec, size)
+                     .arg(target.bitrateKbps)
+                     .arg(encoder.isEmpty() || encoder == "auto" ? tr("automatic") : encoder,
+                         target.enhancedRtmp && codec == "HEVC" ? tr(" (enhanced RTMP)")
+                                                                : QString());
+    }
+    if (lines.isEmpty()) {
+        streamSummary_->setText(tr("No destinations enabled. Streaming pushes to the URL on "
+                                   "the Output / I / SRT page only."));
+    } else {
+        streamSummary_->setText(
+            tr("%n destination(s) enabled:", nullptr, enabled) + "\n" + lines.join("\n"));
+    }
+}
 
 void SettingsDialog::setExternalOutput(int screenIndex, bool alwaysOnTop, bool hideCursor)
 {

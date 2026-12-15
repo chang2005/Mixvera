@@ -1,8 +1,8 @@
 # Mixvera usage guide
 
-This release is usable as a real switcher: take live sources, build scenes, switch, mix audio and record. It ships a dual-monitor director workspace and full Simplified Chinese support.
+[简体中文](DEMO.md) ｜ **English**
 
-> 中文版：[DEMO.md](DEMO.md)
+This release is usable as a real switcher: take live sources, build scenes, switch, mix audio and record. It ships a dual-monitor director workspace and full Simplified Chinese support.
 
 ## 1. First launch
 

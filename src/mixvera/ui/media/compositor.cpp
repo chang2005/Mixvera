@@ -338,6 +338,13 @@ QImage Compositor::mix(const QImage& from, const QImage& to, core::TransitionKin
         painter.drawImage(bounds, t >= 0.5F ? to : from);
         break;
 
+    case core::TransitionKind::Stinger:
+        // The clip itself covers the screen; it is composited by the caller on
+        // top of this frame. Underneath, the program bus is what shows, and
+        // the switcher has already taken at the clip's cut point.
+        painter.drawImage(bounds, from);
+        break;
+
     case core::TransitionKind::Fade:
         painter.drawImage(bounds, from);
         painter.setOpacity(t);

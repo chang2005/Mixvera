@@ -1,8 +1,8 @@
 # Mixvera architecture
 
-`0.9.0` keeps the "service kernel + Qt frontend + replaceable media engine" split: real capture, chroma keying, input effects, scene compositing, transition rendering, title packages, mixing and ffmpeg output all live in the UI layer, while the service layer stays Qt-free and unit-testable. The Chinese UI is loaded from an embedded `.qm` through Qt's `QTranslator`. Overlays and titles (0.5), the portrait canvas, keying, title packages and named presets (0.6), the new inputs, PlayList, per-layer overlay settings and the output window (0.7), stream / NDI / DVD / Instant Replay / PowerPoint / Virtual Set / browser inputs, MultiCorder, the web controller, tally, scripting, activators and alerts (0.8), and the 48 kHz mix bus with audio in recordings (0.9) all left the service interfaces unchanged.
+[简体中文](ARCHITECTURE.md) ｜ **English**
 
-> 中文版：[ARCHITECTURE.md](ARCHITECTURE.md)
+`0.9.1` keeps the "service kernel + Qt frontend + replaceable media engine" split: real capture, chroma keying, input effects, scene compositing, transition rendering, title packages, mixing and ffmpeg output all live in the UI layer, while the service layer stays Qt-free and unit-testable. The Chinese UI is loaded from an embedded `.qm` through Qt's `QTranslator`. Overlays and titles (0.5), the portrait canvas, keying, title packages and named presets (0.6), the new inputs, PlayList, per-layer overlay settings and the output window (0.7), stream / NDI / DVD / Instant Replay / PowerPoint / Virtual Set / browser inputs, MultiCorder, the web controller, tally, scripting, activators and alerts (0.8), the 48 kHz mix bus with audio in recordings (0.9), and the six-bus DSP, Stinger, PTZ, telestrator, data sources, hardware encoding and multi-target streaming of 0.9.1 all left the service interfaces unchanged.
 
 ## Layout
 
@@ -14,10 +14,12 @@ src/mixvera/control   JSON-RPC control protocol skeleton (not yet bound to the n
 src/mixvera/engine    MediaEngine abstraction and stub backend
 src/mixvera/ui        Qt Widgets frontend (main_window / transition_bar / input_panel /
                       add_input_dialog / settings_dialog …)
-  ├─ media            Source providers, NDI runtime, replay buffer, chroma key, title packages / QR,
-  │                   compositor, ffmpeg recorder / streamer, mix bus, audio meter and device capture
+  ├─ media            Source providers, NDI runtime, replay buffer, chroma key (with region masks),
+  │                   title packages / QR / Effect rendering, compositor, stinger player, telestrator,
+  │                   VISCA client, ffmpeg recorder, encoder probe, multi-target streaming, mix bus,
+  │                   audio DSP, audio meter and device capture
   └─ platform         Win32 window enumeration and capture
-tests                 core / project / ui smoke / new services / media
+tests                 core / project / ui smoke / new services / media (15 targets)
 third_party           nlohmann/json
 ```
 
@@ -47,12 +49,16 @@ MainWindow::tick()                     30 fps (follows the project fps)
   ├─ renderInput(program) / renderInput(preview)
   │    └─ a Scene composites its items in order using 0..1 normalised geometry
   ├─ Transition running: mix(program, preview, kind, position)
+  │    └─ Stinger: the StingerPlayer's RGBA frame composites over the mix by position,
+  │       and take() fires once position ≥ cut point (same place and frame as AUTO)
   ├─ FTB: fadeToBlack
   ├─ applyOverlays(PGM)               per layer full screen / PIP / transform / border / auto-hide
+  ├─ Telestrator::compose(PGM)        annotations above the overlays, never into MultiCorder
   ├─ StageView::setFrame(PGM / PVW)
   ├─ ProgramOutputWindow::setFrame(PGM) second screen (optional)
   ├─ MultiviewWindow::setTiles(...)   refreshed only while visible
-  ├─ Recorder::submit(PGM)            → ffmpeg stdin (recording / streaming)
+  ├─ StreamOutput::submit(PGM, …)     per target: scale → bounded queue → worker thread
+  ├─ Recorder::submit(PGM)            → ffmpeg stdin (recording / MultiCorder)
   └─ AudioEngine::setChannels(...)    → mixer levels (audio is mixed by the engine's own 20 ms timer)
 ```
 
@@ -89,6 +95,14 @@ Project {
                 borderColor, durationMs }
   playlist { name, items[{inputId, durationMs, transition, transitionDurationMs}],
              loop, manual, clearOverlays }
+  stinger { path, cutPointMs, audio, durationMs }        // 0.9.1
+  audio { channels[{id, gainDb, muted, solo, pan, mixerMask, dsp}],
+          buses[6]{gainDb, muted}, recordingBus }         // 0.9.1
+  ptz { cameras[{name, address, port, panSpeed, tiltSpeed, zoomSpeed,
+                 presets[6]{pan, tilt, zoom, focus}}] }   // 0.9.1
+  dataSources[{name, kind(literal|file|http), source, intervalMs, enabled}]  // 0.9.1
+  streamTargets[{enabled, name, url, key, scaleHeight, fps, bitrateKbps,
+                 encoder, codec, enhancedRtmp, audioBus}]  // 0.9.1
   outputs { recordingDirectory, streamUrl, streamKey, recordingBitrateKbps,
             recordingFragmented, recordingContainer, audioBitrateKbps,
             externalScreen, externalAlwaysOnTop, externalHideCursor }
@@ -110,6 +124,7 @@ A scene is an input with `kind == Scene`, so the switch target is always an inpu
 - **Canvas-aware providers**: `SourceProvider::setCanvasSize(QSize)` is a no-op by default; `TitleProvider` uses it to compute `unit = canvasWidth / 1280` and scales fonts, margins, cards and ticker speed, so captions stay inside a portrait frame.
 - **Keying**: `ui/media/chroma_key.{hpp,cpp}` defines `ChromaKeySettings`, `inputSupportsChromaKey()` and `applyChromaKey()`. `Compositor::refresh()` keys screen / window / camera / image / video frames before caching them; the output is `Format_ARGB32_Premultiplied` so `QPainter` composites it directly. The algorithm compares normalised RGB chroma (not raw Cb/Cr): similarity sets the threshold, smoothness the feather and spill suppression pushes the key channel down.
 - **Parameter stability**: `Compositor::providerParams()` strips every `chroma*` key, so tuning the key never rebuilds a camera or capture provider and the picture never blinks.
+- **Region keying (0.9.1)**: `ui/media/chroma_region.{hpp,cpp}` parses `chromaRegionMode` / `chromaRegionRect` / `chromaRegionPoints` into a `ChromaRegion`. The rectangle shrinks the per-pixel loop to the ROI; the polygon is rasterised with `QPainterPath` into a 1-bit `Format_Mono` mask **when the parameters change** and cached, so each frame only looks the mask up. All three keys start with `chroma`, so they stay inside `providerParams()`'s strip list.
 - **Captions**: the `caption` / `ticker` title styles are painted by `TitleProvider`; `captions` holds the multi-line text and `captionIndex` the current line. Stepping captions from the input strip context menu writes both `captionIndex` and `text`, and both persist with the project.
 - **Cost**: keying runs per frame on the UI thread, about two million pixels per 1080p frame, sharing one timeline with capture and compositing; low-end machines drop frames on 4K inputs, and a later version moves capture, keying and compositing to worker threads.
 
@@ -138,6 +153,7 @@ A scene is an input with `kind == Scene`, so the switch target is always an inpu
 - **Package model**: `TitlePackage` in `ui/media/title_package.{hpp,cpp}` is a read-only document model. `load()` accepts `.gtzip` (a built-in read-only ZIP reader for `document.xml` / `resources.xml`, stored or deflated, rejecting encryption and Zip64), an uncompressed directory and a loose `.xaml` document; `render(canvas, textOverrides, colourOverrides, imageOverrides, animationSeconds, tickerSeconds, countdowns, dataChangeSeconds)` returns a transparent-background `QImage`.
 - **Parsing**: `nodeFrom()` walks the document tree recursively, turning `Type` / `Dimensions` / `Location` / `Transform` / `Brush` / `Storyboard` into `Node` / `BrushData` / `AnimationData`; `storyboardFrom()` keeps only the entrance, `TransitionOut`, `DataChangeIn` and `DataChangeOut` kinds, ignoring `Continuous` / `Page1`. A `Transform Rotate` `x,y,z` triple uses the z component: an absolute value above 6.5 is degrees, anything else radians.
 - **Painting**: `drawNode()` applies animation state (opacity, offset, scale, rotation, reveal clip) uniformly to containers and leaves; `drawTextNode()` handles font / alignment / wrapping, `drawImageNode()` fill / aspect, `drawTickerNode()` recursively finds the widest TextBlock in the template and scrolls it horizontally or vertically, and `drawQrNode()` calls `qr_encoder`.
+- **Effect (0.9.1)**: `visualChildren()` no longer discards `*.Effects`; `title_effects.{hpp,cpp}` parses a serialised list such as `"Shadow:3:#8C000000:5,5;Skew:25,0"` into `TitleEffect`s, and `applyTitleEffects()` renders them **after the children are painted and before the group composites into its parent**, so existing opacity / rotate / scale / reveal animation still applies. The implementation is a hand-written separable convolution (horizontal then vertical pass) over `Format_ARGB32_Premultiplied`: colour is divided by alpha before the passes and multiplied back after, which is what keeps edges from darkening. Cost is bounded by the children's bounding box plus the effect spread (`effectMargin()`), radii above 8 are computed at a reduced scale, and a static title caches its result per (parameters, layout). An unknown `Type` renders its children unchanged and logs once.
 - **Encoding**: `qr_encoder.{hpp,cpp}` implements ISO/IEC 18004 byte mode (ECC M, versions 1–10, RS over GF(256), interleaving, alignment patterns, format / version BCH, eight mask penalty rules) and returns the module matrix; more than 213 bytes returns empty.
 - **Clocks**: `titlePackageClockText()` parses .NET custom formats with `ClockParts`; `{0:...}` supports `H/h`, `m`, `s`, `f/F`, `t/tt`, `d/M/y`, quoting, escapes and `%`, and the countdown uses the segment after `|`.
 - **Inside the provider**: `TitleProvider::applyParams()` collects `titleText:` / `titleColor:` / `titleImage:` and `titlePresetChanged` and loads the `TitlePackage` on demand; `packageFrame()` drives animation with `packageClock_` / `tickerClock_` and picks `DataChangeIn` through `presetChangedMs_` when a preset changes. `update()` applies in place while the style and package path are unchanged, and `Compositor::sync()` relies on that to keep the animation clock running.
@@ -156,25 +172,46 @@ ffmpeg -f rawvideo -pix_fmt bgra -s WxH -r FPS -i pipe:0
 
 `RecordingOptions` carries the container (MP4 / MKV), bitrate, fragmented MP4 and `audioPort`; `audioPort == 0` falls back to `-an`. MKV uses `-f matroska`, fragmented MP4 uses `-movflags +frag_keyframe+empty_moov+default_base_moof` and plain MP4 uses `+faststart`. Recording and streaming each get their own process, and the same frame is written to both. The stop order is **close the audio feed first, then stdin**: ffmpeg only finalises once both inputs end, and otherwise the container header is never written and the file stays at 0 bytes.
 
+0.9.1 splits this argument building into three layers shared by recording and every stream target:
+
+- **`EncoderProbe`** (`ui/media/encoder_probe.{hpp,cpp}`) runs `ffmpeg -hide_banner -encoders` once on a background thread, parses the encoder names and caches them for the life of the process; `candidates(codec)` returns "hardware first → software → mpeg4" and `encoderArguments()` emits the options each encoder family actually understands (NVENC, QSV, AMF and libx264 differ). Being listed does not mean it initialises, so the start path is **probe → attempt → verify the first packet → downgrade and rebuild**, fully asynchronous, with no `waitForFinished` on the UI thread.
+- **`StreamOutput`** (`ui/media/stream_output.{hpp,cpp}`) pairs one `StreamWorker` and one `FrameQueue` per target. The worker lives on its own `QThread` and `enqueue()` is a queued call; a full queue drops the oldest frame and counts it, replacing 0.8's silent skip with back pressure. Health (write fps, actual bitrate, dropped frames, reconnect count) is polled once per tick, and a dropped connection reconnects with exponential backoff of 1 / 2 / 4 / 8 / 15 s.
+- **Protocol × codec matrix**: `streamProtocol()` derives the protocol from the URL scheme and `protocolSupportsCodec()` refuses HEVC on plain RTMP (offered only with enhanced RTMP, labelled best effort). `formatArguments()` picks the muxer: SRT / UDP / RTP / RIST → `mpegts`, RTSP → `rtsp` + TCP, everything else → `flv`.
+
 ## Audio
 
 `ui/media/audio_engine.{hpp,cpp}` is the 0.9 mix bus, a process-wide singleton (`programAudioEngine()`) started and stopped by `MainWindow`:
 
 - **Input**: `submit(inputId, format, data)` accepts PCM at any sample rate, channel count or sample format and normalises everything to 48 kHz stereo float (`sampleAt()` handles Int16 / Int32 / Float / UInt8, and mono is copied to both sides).
 - **Resampling**: linear interpolation; `position` advances in source frames at a step of `sourceRate / 48000`, and the consumed prefix is trimmed from `native` immediately so it cannot grow without bound.
-- **Summing**: each 20 ms tick takes the smallest number of frames available across channels, sums them with `gain / mute / solo` (any solo restricts the mix to soloed channels), applies master gain, hard-clips at `±1.0` and writes Int16.
-- **Two consumers**: a `QAudioSink` for monitoring (`setMonitorDevice()`), plus one loopback `QTcpServer` per recording or stream (`openProgramFeed()` / `closeProgramFeed()`). TCP rather than a named pipe because ffmpeg's stdin already carries rawvideo and Windows named pipes could not be opened by ffmpeg in testing; loopback TCP is stable on both ends. Each tick `write()`s then `flush()`es immediately, since the consumer is a separate process and cannot rely on this event loop.
-- **Metering**: `meterLevel()` does a 150 ms peak hold with a 6 dB per-tick fall, shared by the master and channel meters; `MixerPanel::LevelMeter` adds visual smoothing on top.
+- **Per-input DSP (0.9.1)**: `AudioDspChannel` in `ui/media/audio_dsp.{hpp,cpp}` processes one 960-frame stereo block through a fixed order: high-pass / low-pass (RBJ biquads, 12 dB per octave) → four peaking bands → noise gate (downward expander with a per-sample envelope) → compressor (6 dB soft knee, per-sample envelope) → equal-power pan → fader ramp. Biquad and envelope state is kept per input id and only reset when the sample rate or channel count changes, so a varying frame count never breaks a filter; `configure()` runs once per block, which makes parameter changes take effect at 20 ms granularity, and the fader ramps linearly from the previous block's gain to its target instead of stepping.
+- **Summing and six buses**: each 20 ms tick takes the smallest number of frames available across channels, runs every channel's DSP, then accumulates into the buses selected by `mixerMask`: bit 0 is PGM and bits 1–5 are AUX 1–5. Each bus is scaled by its own fader gain, passed through `AudioLimiter` (a −0.5 dBFS zero-latency feedback peak limiter) and written as Int16. Any solo restricts the mix to soloed channels.
+- **Multiple consumers**: a `QAudioSink` for monitoring (`setMonitorDevice()`), plus `openBusFeed(bus)` giving every bus its own loopback `QTcpServer` so recording and each stream target can take a different bus. TCP rather than a named pipe because ffmpeg's stdin already carries rawvideo and Windows named pipes could not be opened by ffmpeg in testing; loopback TCP is stable on both ends. Each tick `write()`s then `flush()`es immediately, since the consumer is a separate process and cannot rely on this event loop.
+- **Metering**: `meterLevel()` does a 150 ms peak hold with a 6 dB per-tick fall, shared by the master and channel meters; `MixerPanel::LevelMeter` adds visual smoothing on top. Channel strips also report pre- and post-fader peak / RMS and the compressor's gain reduction, and every bus has its own peak meter.
 - **Source taps**: `MediaAudioTap` attaches a `QAudioBufferOutput` to a `QMediaPlayer` (media files, video playlists, video delay) while the player's own `QAudioOutput` stays at zero volume to avoid double playback; `DeviceAudioCapture` captures a device through `QAudioSource` (camera inputs and the audio input). Both feed the same bus, so the faders apply equally.
-- **Boundaries**: no EQ, compression, limiter or aux sends; anything above 0 dBFS clips. `AudioService` still owns gain / mute / solo and routing bits, while the actual mixing happens in the UI-layer engine.
+- **Boundaries**: no look-ahead limiting, true peak or loudness metering, no buses beyond A–F and no per-bus EQ or compression. `AudioService` owns gain / mute / solo, routing bits and DSP parameters, while the actual mixing happens in the UI-layer engine.
 
 ## Project persistence
 
 `core/project.cpp` handles the JSON round-trip. `MainWindow` writes `%APPDATA%/Mixvera/project.json` after switching, adding or removing inputs and after settings changes, and again on exit; it reads it at start-up and falls back to `makeDefaultProject()` on failure.
 
+## Stinger, PTZ, telestrator and data sources (0.9.1)
+
+- **Stinger**: `core::TransitionKind::Stinger` and `core::StingerSlot` (clip path, cut point in milliseconds, audio mode, duration) entered the domain model; `TransitionService::release()` gained a Stinger branch that uses the slot's cut point instead of the 0.5 threshold. `StingerPlayer` in `ui/media/stinger_transition.{hpp,cpp}` is a separate decoder that asks ffmpeg for `rgba` rather than reusing `MediaFileProvider` (reads into `RGB32`, dropping alpha) or `live_providers` (fixed `bgra`). Frames arrive paced by `-re` at the canvas size and rate, so playback follows the transition clock without a second timer and without buffering the whole clip. `keyBlackToAlpha()` turns a black background transparent with a short ramp, which covers the common case of an RGB-only export. The program still switches inside `MainWindow::tick()` before `renderInput()`, exactly where AUTO does, with no extra timer.
+- **PTZ**: `ui/media/visca_client.{hpp,cpp}` covers VISCA over IP (UDP 52381) only: an 8-byte header (payload type, length, big-endian sequence number) plus the classic VISCA payload, with the pure `viscaPacket()` / `parseViscaPacket()` helpers unit-tested. `ViscaClient` keeps one command in flight, times out after 1 s, retries 3 times and deduplicates held repeats, so a camera losing power cannot wedge the queue. `services/ptz_service.{hpp,cpp}` maps 8-way pan / tilt, zoom, focus, home and presets to commands and stores presets in the project; `ui/ptz_dialog.{hpp,cpp}` is the 8-way pad plus joystick and six presets, reachable from the Tools menu and the input strip context menu.
+- **Telestrator**: `ui/media/telestrator.{hpp,cpp}` only stores strokes (freehand / line / arrow / rectangle / ellipse / text) in normalised programme coordinates plus fade timing; it owns no widget and no timer. `StageView` and `ProgramOutputWindow` map mouse events back to frame coordinates (`framePointFromWindow()` rejects the letterbox bars) and hand them over, and the main window calls `compose()` onto the programme frame each tick. That way the programme monitor, the fullscreen output and a snapshot share one drawing path. Annotations are drawn above the overlays but stay **out of** `renderInputFrame()`, so MultiCorder is unaffected.
+- **Data sources**: `services/data_source_service.{hpp,cpp}` uses one repeating tick to check which sources are due; a local file, an HTTP GET and a literal all take the same path, and the interval is clamped to 250 ms. A failed fetch keeps the last good value and marks it `stale`, freezing the number on screen instead of replacing it with error text. Titles bind through the **existing `titleText:` key** with `{{name}}` placeholders, and `ui/media/data_binding` is the process-wide one-way table (main window writes, providers read) because title providers are rebuilt whenever an input changes and cannot hold a service pointer. Unknown placeholders stay as written so a typo is visible.
+
 ## Threading
 
-Everything runs on the UI thread: screen grabbing, compositing, mixing and ffmpeg writes are all timer driven. Camera and video frames arrive in caches through Qt signals without extra threads. The mix bus uses its own 20 ms timer, decoupled from the display tick, so a dropped frame never leaves a gap in the audio track. 4K screen capture can drop frames on low-end machines; a later version moves capture and compositing to worker threads.
+Capture, compositing, mixing and recording writes all run on the UI thread, driven by timers; camera and video frames arrive in caches through Qt signals. The mix bus uses its own 20 ms timer, decoupled from the display tick, so a dropped frame never leaves a gap in the audio track.
+
+0.9.1 adds two kinds of worker thread, both of which only wait on external processes and never touch UI state:
+
+- **Stream writing**: one `StreamWorker` plus a bounded `FrameQueue` per `StreamOutput`. The UI thread only scales and enqueues, dropping the oldest frame and counting it when the queue is full; the worker `write()`s to ffmpeg's stdin on a `QThread`, so a slow socket cannot stall the tick.
+- **Encoder probing**: `EncoderProbe` runs `ffmpeg -encoders` off the UI thread and reports back through a signal, removing the `waitForFinished` from the start path.
+
+`ViscaClient` is an asynchronous `QUdpSocket` plus a queue but stays on the UI thread: datagrams are a few dozen bytes and commands are throttled to the camera's replies. 4K screen capture can still drop frames on low-end machines; moving capture and compositing to worker threads is left for later.
 
 ## Engine abstraction
 

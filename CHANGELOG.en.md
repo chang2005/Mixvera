@@ -1,5 +1,61 @@
 # Changelog
 
+[简体中文](CHANGELOG.md) ｜ **English**
+
+## [0.9.1] — 2026-12-15
+
+0.9.1 keeps the 0.9 mix bus as the centre and grows four capabilities around it: a per-input DSP chain feeding six buses (PGM + AUX 1–5), a Stinger transition with real alpha, PTZ over VISCA-over-IP, on-screen annotation and named data sources, hardware encoders with multiple independent stream targets, and `Effect` rendering plus region keying for titles. Everything is built on Qt, ffmpeg and Win32; no vendor SDK, ONVIF stack or CEF was added.
+
+### Added
+
+- **Per-input audio DSP** (`ui/media/audio_dsp.{hpp,cpp}`): a fixed chain of high-pass / low-pass (12 dB per octave) → four parametric EQ bands (RBJ biquads, ±18 dB, Q 0.2–8) → noise gate (downward expander, 5 ms attack) → compressor (6 dB soft knee, 1:1–20:1, 0–24 dB makeup) → equal-power pan → fader. Biquad and envelope state lives with the input and survives block boundaries, so a varying frame count never breaks continuity. Parameters ramp inside each 20 ms block, so fader moves and EQ changes never click
+- **Six buses** (`core::AudioBus`): bit 0 of `mixerMask` is the PGM master bus, bits 1–5 are AUX 1–5. Every input routes into any combination from the PGM / AUX row on its mixer strip; the AUX sends are post-fader and pre master fader, each with its own level and mute in the send rack. `AudioEngine::openBusFeed()` gives each consumer its own loopback port, so recording and every stream target can take a different bus
+- **Master limiter**: a zero-latency feedback peak limiter at −0.5 dBFS on every bus. No look-ahead, because look-ahead would delay the mix against the picture
+- **Meters**: per-channel pre- and post-fader peak / RMS plus the compressor's gain reduction, and one peak meter per bus
+- **Settings → Audio DSP** (page 11): the chain order, filter slopes, EQ range, gate and compressor behaviour, the bus rules and the recording-source bus selector
+- **Mixer strip DSP and routing**: a `DSP` button opens that channel's editor, and the PGM / AUX row routes the input
+- **Stinger transition** (`ui/media/stinger_transition.{hpp,cpp}`): `TransitionKind::Stinger` plus a `StingerSlot` (clip path, cut point in milliseconds, audio mode, duration). The clip gets its own RGBA decoder because the existing providers read BGRA into `RGB32` and drop alpha; a black background is keyed to transparent with a soft ramp so exported RGB stingers work too. The programme switches at the cut point inside the same `tick()` that runs AUTO, using the existing single `position` clock, so no second timer exists. Clip audio can be muted or played
+- **PTZ over VISCA-over-IP** (`ui/media/visca_client.{hpp,cpp}`, `services/ptz_service.{hpp,cpp}`, `ui/ptz_dialog.{hpp,cpp}`): 8-byte VISCA-over-IP framing on UDP 52381 with the sequence number echoed by the camera, one command in flight at a time, 1 s timeout and 3 retries, held repeats deduplicated. 8-way pan / tilt, zoom, focus, home and 6 presets saved with the project. Reachable from Tools → PTZ Controls… (`Ctrl+Alt+P`) and from the input strip's context menu
+- **Telestrator** (`ui/media/telestrator.{hpp,cpp}`): freehand, line, arrow, rectangle, ellipse and text strokes stored in normalised programme coordinates, so a stroke stays on the same part of the picture when the canvas, window or PGM / PVW assignment changes. The stage view and the external output map window coordinates back to the frame (letterbox bars rejected); strokes fade on a timer, and Tools → Telestrator (`Ctrl+Alt+T`) toggles the tool
+- **Data sources** (`services/data_source_service.{hpp,cpp}`, `ui/data_source_dialog.{hpp,cpp}`): named values polled from a local file, an HTTP GET or a literal on one shared tick, with a 250 ms floor. Titles bind them with `{{name}}`; an unknown name stays visible so a typo shows up, and a failed fetch keeps the last good value and flags it stale. `ui/media/data_binding` is the one-way table the title providers read
+- **Hardware encoders** (`ui/media/encoder_probe.{hpp,cpp}`): one asynchronous `ffmpeg -encoders` probe per process, candidates ordered NVENC → QSV → AMF → libx264 → mpeg4, and one shared argument builder that knows what each encoder family understands
+- **Multiple stream targets** (`ui/media/stream_output.{hpp,cpp}`, `ui/stream_targets_dialog.{hpp,cpp}`): each target owns a `QProcess`, a writer thread, a bounded frame queue (oldest dropped and counted) and its own size, frame rate, bitrate, codec, encoder and audio bus. Health reports write fps, actual bitrate, dropped frames and reconnect count, with exponential-backoff reconnects; a hardware encoder that cannot open is downgraded to libx264 and the reason reaches the status bar. The protocol × codec matrix refuses HEVC on plain RTMP
+- **Settings → Stream Targets** (page 13): destination list, per-target editing, and the protocol / codec notes
+- **Title `Effect` rendering** (`ui/media/title_effects.{hpp,cpp}`): the `Effect` subtree is rendered instead of discarded — blur, shadow, glow and skew, plus flip. A hand-written separable convolution on premultiplied ARGB divides by alpha before and multiplies back after, so edges do not darken. Cost is bounded by the artwork's bounding box plus the effect spread, radii above 8 are computed at a reduced scale, and a static title caches its result so 300 frames cost one render. An unknown effect type renders its artwork and logs once
+- **Effect editor**: the title element dialog gained an effect page (kind, amount, colour, offset, angle) that writes the same serialised form the package uses
+- **Region keying** (`ui/media/chroma_region.{hpp,cpp}`): `chromaRegionMode` = `full` / `rect` / `polygon`, `chromaRegionRect` and `chromaRegionPoints`, all under the `chroma` prefix so changing them never rebuilds the capture device. The rectangle shrinks the pixel loop; the polygon is rasterised into a 1-bit mask once per parameter change and only looked up per frame. Pixels outside the region stay byte-identical
+- **Settings → PTZ** (page 5) and **Settings → Data Sources** (page 6), bringing the dialog to 20 pages in a fixed order
+- **Tools menu**: PTZ Controls…, Telestrator and Clear Annotations, all assignable shortcuts
+
+### Fixed
+
+- **Stinger cut point versus `TransitionService::release()`**: the old 0.5 completion threshold would have fired early for clips whose cut point is not the middle. `release()` now uses the slot's cut point and lets the stinger report completion
+- **Alpha lost on the way to the screen**: both existing decode paths dropped alpha, so a stinger had no transparent area. The stinger's own decoder asks ffmpeg for RGBA and keeps it
+- **Whole-frame keying only**: any input that needed a key over part of the frame had to be cropped first. Region keying removes that workaround
+- **Discarded title effects**: packages using `Effect` rendered without their blur, shadow or glow; the subtree now renders
+
+### Changed
+
+- `MixerPanel::setChannelLevels()` was extended rather than replaced, so the 0.9 meters keep their ballistics
+- `Project` keeps `version: 1`: DSP, bus, stinger, PTZ, data source and stream target fields are optional, and a 0.9 project loads unchanged
+- The recorder and the streamer take the bus chosen in Settings → Audio DSP instead of always the master bus
+- Version bumped to 0.9.1; all 15 test targets pass
+
+### Known boundaries
+
+- No look-ahead limiting, true peak or EBU R128 loudness; no buses beyond A–F and no per-bus EQ or compression
+- Pre-fader AUX sends and a separately processed monitor mix are not implemented
+- PTZ is VISCA over IP only: no ONVIF, vendor SDK or serial VISCA
+- Annotations stay out of MultiCorder's clean recording; a per-target switch is left for later
+- Title packages render the `Effect` subtree but not the full `Layer.Composition` / `Storyboard.Animations` engine or `DataFlags` binding
+- HEVC works over SRT / UDP / RTP, and over RTMP only with enhanced RTMP enabled
+
+### Tests
+
+- Ten new targets, 15 in total: `mixvera_title_effects_tests`, `mixvera_chroma_region_tests`, `mixvera_audio_dsp_tests`, `mixvera_audio_bus_tests`, `mixvera_encoder_probe_tests`, `mixvera_stream_targets_tests`, `mixvera_stinger_transition_tests`, `mixvera_visca_client_tests`, `mixvera_telestrator_tests` and `mixvera_data_sources_tests`
+- `mixvera_new_services_tests` now asserts the 20 settings pages in their fixed order
+- `ctest --test-dir build/mingw` reports 15/15 passing
+
 ## [0.9.0] — 2026-12-15
 
 0.9.0 turns audio from "meter only" into a real mix bus: every input's PCM is resampled to 48 kHz stereo, summed with gain / mute / solo, and sent both to the monitoring device and — with the video — into recordings and streams. It also fixes the missing-DLL failure that the 0.8.0 package showed on other computers.

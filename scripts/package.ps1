@@ -76,9 +76,15 @@ if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Path $dist | Out-Null
 Copy-Item $exe (Join-Path $dist 'Mixvera.exe')
 foreach ($doc in 'README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md',
-                'THIRD_PARTY_NOTICES.md') {
+                'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.en.md') {
     $src = Join-Path $root $doc
     if (Test-Path $src) { Copy-Item $src (Join-Path $dist $doc) }
+}
+# The READMEs link into docs/, so ship it or every link in the packaged copy
+# is dead. Screenshots live there too; 6 MB is nothing next to the Qt runtime.
+$docsDir = Join-Path $root 'docs'
+if (Test-Path $docsDir) {
+    Copy-Item $docsDir (Join-Path $dist 'docs') -Recurse
 }
 
 # --- deploy Qt + compiler runtime -------------------------------------------

@@ -3,6 +3,7 @@
 #include "mixvera/ui/media/audio_engine.hpp"
 #include "mixvera/ui/media/live_providers.hpp"
 #include "mixvera/ui/media/media_audio.hpp"
+#include "mixvera/ui/media/data_binding.hpp"
 #include "mixvera/ui/media/title_package.hpp"
 #include "mixvera/ui/platform/win_capture.hpp"
 
@@ -407,6 +408,13 @@ private:
                 }
             }
         }
+        // Named values from the data sources: a title writes {{name}} and the
+        // bound table fills it in, once, before any element is laid out.
+        for (auto it = texts.begin(); it != texts.end(); ++it) {
+            if (it.value().contains(QLatin1String("{{"))) {
+                it.value() = expandBound(it.value());
+            }
+        }
         QHash<QString, qint64> countdowns;
         if (endMs_ > 0 || remainingMs_ > 0 || paused_) {
             const qint64 remaining = std::max<qint64>(remainingMs(), 0);
@@ -424,7 +432,7 @@ private:
             : -1.0;
         return package_->render(canvas_, texts, elementColours_, elementImages_,
             packageClock_.elapsed() / 1000.0, tickerClock_.elapsed() / 1000.0,
-            countdowns, dataChangeSeconds);
+            countdowns, dataChangeSeconds, elementEffects_);
     }
 
     QString captionText() const
@@ -750,6 +758,7 @@ private:
         elementTexts_.clear();
         elementColours_.clear();
         elementImages_.clear();
+        elementEffects_.clear();
         hasTextParam_ = false;
         hasHomeName_ = false;
         hasAwayName_ = false;
@@ -768,6 +777,8 @@ private:
                 }
             } else if (key.startsWith(QStringLiteral("titleImage:"))) {
                 elementImages_.insert(key.mid(11), value);
+            } else if (key.startsWith(QStringLiteral("titleEffect:"))) {
+                elementEffects_.insert(key.mid(12), value);
             }
             if (key == QLatin1String("homeName")) {
                 hasHomeName_ = true;
@@ -830,6 +841,7 @@ private:
     QHash<QString, QString> elementTexts_;
     QHash<QString, QColor> elementColours_;
     QHash<QString, QString> elementImages_;
+    QHash<QString, QString> elementEffects_;
     bool hasTextParam_ = false;
     bool hasHomeName_ = false;
     bool hasAwayName_ = false;

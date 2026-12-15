@@ -34,4 +34,23 @@ if(MIXVERA_BUILD_UI)
     set_tests_properties(mixvera_media_tests PROPERTIES
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+
+    # Each new media area gets its own target so a failure names the area
+    # instead of hiding inside one large binary.
+    foreach(media_test title_effects chroma_region audio_dsp audio_bus
+            encoder_probe stream_targets stinger_transition visca_client telestrator
+            data_sources)
+        add_executable(mixvera_${media_test}_tests media/test_${media_test}.cpp)
+        target_link_libraries(mixvera_${media_test}_tests
+            PRIVATE mixvera_ui Qt6::Widgets Qt6::Test)
+        add_test(NAME mixvera_${media_test}_tests COMMAND mixvera_${media_test}_tests)
+        set_tests_properties(mixvera_${media_test}_tests PROPERTIES
+            ENVIRONMENT_MODIFICATION
+                "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    endforeach()
+
+    # Text strokes measure a real font, which needs a GUI application; the
+    # offscreen platform keeps it headless.
+    set_tests_properties(mixvera_telestrator_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

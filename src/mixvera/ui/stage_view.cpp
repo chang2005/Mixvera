@@ -1,8 +1,10 @@
 #include "mixvera/ui/stage_view.hpp"
 
+#include "mixvera/ui/media/telestrator.hpp"
 #include "mixvera/ui/theme.hpp"
 
 #include <QFont>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QTime>
 
@@ -44,6 +46,82 @@ void StageView::setLive(bool live)
 {
     live_ = live;
     update();
+}
+
+void StageView::setDrawingEnabled(bool enabled)
+{
+    if (drawing_ == enabled) {
+        return;
+    }
+    drawing_ = enabled;
+    stroking_ = false;
+    setCursor(enabled ? Qt::CrossCursor : Qt::ArrowCursor);
+    // The monitor is a click target for selection normally; while drawing it
+    // takes the pointer so a stroke never changes what is on air.
+    setAttribute(Qt::WA_TransparentForMouseEvents, false);
+    update();
+}
+
+QRectF StageView::pictureRect() const
+{
+    const QRectF full = rect().adjusted(0, 0, -1, -1);
+    constexpr qreal headerHeight = 24.0;
+    const QRectF header(full.left(), full.top(), full.width(), headerHeight);
+    const QRectF bounds(full.left(), header.bottom() + 1.0, full.width(),
+        std::max<qreal>(0.0, full.height() - headerHeight - 1.0));
+    if (frame_.isNull()) {
+        return bounds;
+    }
+    // Same letterbox maths as paintEvent, so a point maps to the pixels the
+    // operator is actually looking at.
+    const QSizeF imageSize(frame_.size());
+    if (imageSize.isEmpty()) {
+        return bounds;
+    }
+    const qreal scale = std::min(bounds.width() / imageSize.width(),
+        bounds.height() / imageSize.height());
+    const QSizeF scaled(imageSize.width() * scale, imageSize.height() * scale);
+    return QRectF(bounds.center().x() - scaled.width() / 2.0,
+        bounds.center().y() - scaled.height() / 2.0, scaled.width(), scaled.height());
+}
+
+void StageView::mousePressEvent(QMouseEvent* event)
+{
+    if (!drawing_ || event->button() != Qt::LeftButton) {
+        QWidget::mousePressEvent(event);
+        return;
+    }
+    QPointF normalised;
+    if (!Telestrator::mapToFrame(event->position(), pictureRect(), &normalised)) {
+        return;
+    }
+    stroking_ = true;
+    emit strokeStarted(normalised);
+    event->accept();
+}
+
+void StageView::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!drawing_ || !stroking_) {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+    QPointF normalised;
+    if (Telestrator::mapToFrame(event->position(), pictureRect(), &normalised)) {
+        emit strokeMoved(normalised);
+    }
+    event->accept();
+}
+
+void StageView::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (!drawing_ || !stroking_ || event->button() != Qt::LeftButton) {
+        QWidget::mouseReleaseEvent(event);
+        return;
+    }
+    stroking_ = false;
+    emit strokeEnded();
+    event->accept();
 }
 
 void StageView::paintEvent(QPaintEvent*)

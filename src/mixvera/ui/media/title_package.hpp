@@ -15,8 +15,9 @@ namespace mixvera::ui {
 /// One editable object inside a GT title package.
 struct TitleElementInfo {
     QString name;
-    QString type;   ///< text, image, colour, ticker, qr
-    QString value;  ///< current text, image path, or #RRGGBB
+    QString type;    ///< text, image, colour, ticker, qr
+    QString value;   ///< current text, image path, or #RRGGBB
+    QString effects; ///< the package's <Tag>.Effects list, see title_effects.hpp
 };
 
 /// InputDescriptor parameter keys shared by the package provider, the add
@@ -26,6 +27,7 @@ inline constexpr char kPackage[] = "package";
 inline constexpr char kTextPrefix[] = "titleText:";
 inline constexpr char kColourPrefix[] = "titleColor:";
 inline constexpr char kImagePrefix[] = "titleImage:";
+inline constexpr char kEffectPrefix[] = "titleEffect:";
 inline constexpr char kTimerMarker[] = "{0:";
 
 inline QString textKey(const QString& element) { return QStringLiteral("titleText:") + element; }
@@ -36,6 +38,10 @@ inline QString colourKey(const QString& element)
 inline QString imageKey(const QString& element)
 {
     return QStringLiteral("titleImage:") + element;
+}
+inline QString effectKey(const QString& element)
+{
+    return QStringLiteral("titleEffect:") + element;
 }
 } // namespace title_params
 
@@ -60,6 +66,10 @@ public:
     /// tickerSeconds drives ticker elements. A non-negative dataChangeSeconds
     /// plays the package's DataChangeIn storyboard instead of the entrance
     /// storyboard, which is how a title preset change is animated.
+    ///
+    /// effectOverrides replaces an element's `<Tag>.Effects` list, serialised
+    /// with titleEffectsToString(), so the operator can change a package's
+    /// shadow or glow without editing the .gtzip.
     QImage render(QSize canvas,
         const QHash<QString, QString>& textOverrides = {},
         const QHash<QString, QColor>& colourOverrides = {},
@@ -67,7 +77,8 @@ public:
         double animationSeconds = 1e9,
         double tickerSeconds = 0.0,
         const QHash<QString, qint64>& countdownMilliseconds = {},
-        double dataChangeSeconds = -1.0) const;
+        double dataChangeSeconds = -1.0,
+        const QHash<QString, QString>& effectOverrides = {}) const;
 
 private:
     struct Data;

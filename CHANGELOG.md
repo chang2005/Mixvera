@@ -1,6 +1,60 @@
 # Changelog
 
-> English: [CHANGELOG.en.md](CHANGELOG.en.md)
+**简体中文** ｜ [English](CHANGELOG.en.md)
+
+## [0.9.1] — 2026-12-15
+
+0.9.1 以 0.9 的混音总线为中心向外补了四块：每输入 DSP 链喂六条总线（PGM + AUX 1–5）、带真实 alpha 的 Stinger 转场、VISCA over IP 的 PTZ、屏幕标注与命名数据源、硬件编码器与多目的地推流，以及标题 `Effect` 渲染与区域抠像。全部基于 Qt / ffmpeg / Win32，没有引入厂商 SDK、ONVIF 协议栈或 CEF。
+
+### 新增
+
+- **每输入音频 DSP**（`ui/media/audio_dsp.{hpp,cpp}`）：固定顺序 高通 / 低通（12 dB/倍频程）→ 四段参数均衡（RBJ 双二阶，±18 dB，Q 0.2–8）→ 噪声门（向下扩展器，5 ms 起控）→ 压缩器（6 dB 软拐点，1:1–20:1，0–24 dB 补偿）→ 等功率声像 → 推子。双二阶与包络状态按输入常驻，跨块保持连续，可变帧数不会打断滤波器；参数在每个 20 ms 块内平滑，推子与均衡调整都不产生 zipper 噪声
+- **六条总线**（`core::AudioBus`）：`mixerMask` 的 bit0 是 PGM 主总线，bit1–5 是 AUX 1–5。每个输入在调音台条带的 PGM / AUX 路由行送入任意组合；AUX 为推子后、主推子前，在发送机架上各有独立电平与静音。`AudioEngine::openBusFeed()` 给每个消费者独立回环端口，因此录制与每个推流目标可以取不同总线
+- **主总线限幅**：每条总线一个 −0.5 dBFS 的零延迟反馈式峰值限幅器。没有前瞻——前瞻会让混音相对画面延迟
+- **计量**：每通道推子前 / 推子后峰值与 RMS、压缩器增益衰减，以及每条总线一个峰值表
+- **设置 → 音频 DSP**（第 11 页）：处理链顺序、滤波器斜率、均衡范围、噪声门与压缩器行为、总线规则与录制来源总线选择
+- **调音台条带 DSP 与路由**：`DSP` 按钮打开该通道的编辑器，PGM / AUX 行完成路由
+- **Stinger 转场**（`ui/media/stinger_transition.{hpp,cpp}`）：新增 `TransitionKind::Stinger` 与 `StingerSlot`（片段路径、切入点毫秒、音频模式、时长）。片段有自己的 RGBA 解码器——已有 provider 把 BGRA 读成 `RGB32` 会丢 alpha；黑底按亮度键控转透明并带柔和过渡，因此导出的普通 RGB 片段也能用。切入发生在与 AUTO 同一个 `tick()` 内，沿用单一 `position` 时钟，不另起定时器。片段音频可选静音或播放
+- **PTZ（VISCA over IP）**（`ui/media/visca_client.{hpp,cpp}`、`services/ptz_service.{hpp,cpp}`、`ui/ptz_dialog.{hpp,cpp}`）：UDP 52381 的 8 字节报文头，序号由摄像机回显；同时只有一条命令在飞，1 s 超时、3 次重试，按住的重复命令去重。8 向平移 / 俯仰、变焦、对焦、回中与 6 个预置位（随工程保存）。入口在 `工具 → PTZ 控制…`（`Ctrl+Alt+P`）与输入条右键菜单
+- **屏幕标注**（`ui/media/telestrator.{hpp,cpp}`）：自由线、直线、箭头、矩形、椭圆与文字，笔画保存在归一化节目坐标里，因此画布、窗口或 PGM / PVW 互换后仍留在原位。舞台视图与外部输出把窗口坐标反算回画面坐标（黑边被拒绝）；笔画按时淡出，`工具 → 标注`（`Ctrl+Alt+T`）切换工具
+- **数据源**（`services/data_source_service.{hpp,cpp}`、`ui/data_source_dialog.{hpp,cpp}`）：命名值从本地文件、HTTP GET 或字面量定时轮询，共用一个 tick，下限 250 ms。标题用 `{{name}}` 绑定；未知名字原样保留，让拼写错误可见；取数失败保留上一次有效值并标记过期。`ui/media/data_binding` 是标题 provider 读取的单向表
+- **硬件编码器**（`ui/media/encoder_probe.{hpp,cpp}`）：进程内异步探测一次 `ffmpeg -encoders`，候选顺序 NVENC → QSV → AMF → libx264 → mpeg4，并用一个共享的参数构建器处理各编码器族认识的选项
+- **多路推流目标**（`ui/media/stream_output.{hpp,cpp}`、`ui/stream_targets_dialog.{hpp,cpp}`）：每个目标独立 `QProcess`、写入线程、有界帧队列（丢最旧并计数），以及自己的分辨率、帧率、码率、编码格式、编码器与音频总线。健康度显示写入 fps、实际码率、丢帧与重连次数，断线指数退避重连；打不开的硬件编码器降级为 libx264 并把原因写进状态栏。协议 × 编码矩阵拒绝普通 RTMP 上的 HEVC
+- **设置 → 推流目标**（第 13 页）：目标列表、逐目标编辑与协议 / 编码说明
+- **标题 `Effect` 渲染**（`ui/media/title_effects.{hpp,cpp}`）：`Effect` 子树从丢弃改为渲染——模糊、阴影、发光、斜切，以及翻转。手写可分离卷积作用在预乘 ARGB 上，卷积前除以 alpha、之后乘回，边缘不会发暗。开销由子节点包围盒加特效外扩量界定，半径大于 8 时降采样计算，静态标题缓存结果，300 帧只算一次。未知 Effect 类型渲染子节点并只记一次日志
+- **特效编辑器**：标题元素对话框新增特效页（类型、数量、颜色、偏移、角度），写出与包装文档相同的序列化形式
+- **区域抠像**（`ui/media/chroma_region.{hpp,cpp}`）：`chromaRegionMode` = `full` / `rect` / `polygon`，`chromaRegionRect` 与 `chromaRegionPoints` 全部留在 `chroma` 前缀里，改参数不会重建采集设备。矩形模式收缩逐像素循环；多边形在参数变化时用 `QPainterPath` 光栅化成 1-bit 掩码，逐帧只查表。区域外像素逐字节不变
+- **设置 → PTZ**（第 5 页）与 **设置 → 数据源**（第 6 页），设置对话框按固定顺序变为 20 页
+- **工具菜单**：PTZ 控制…、标注与清除标注，全部可绑定快捷键
+
+### 修复
+
+- **Stinger 切入点与 `TransitionService::release()` 冲突**：旧代码用 0.5 阈值判定完成，切入点不在中点的片段会提前切换。`release()` 改用槽位的切入点，完成信号交给 stinger 自己发
+- **送屏途中丢 alpha**：两条既有解码路径都丢 alpha，stinger 因此没有透明区域。stinger 自己的解码器向 ffmpeg 要 RGBA 并保留
+- **只能整幅抠像**：需要在局部画面抠像的输入以前得先裁剪，区域抠像去掉了这个绕路
+- **标题特效被丢弃**：使用 `Effect` 的包装渲染时缺模糊、阴影或发光；现在子树会渲染
+
+### 变更
+
+- `MixerPanel::setChannelLevels()` 是扩展而不是替换，0.9 的电平弹道保持不变
+- `Project` 保持 `version: 1`：DSP、总线、stinger、PTZ、数据源与推流目标字段都是可选的，0.9 的工程照常载入
+- 录制与推流改用 设置 → 音频 DSP 里选的总线，不再固定主总线
+- 版本号升至 0.9.1；15 个测试目标全部通过
+
+### 已知边界
+
+- 不做前瞻限幅、真峰值与 EBU R128 响度；A–F 之外没有更多总线，每条总线也没有独立均衡 / 压缩
+- 推子前 AUX 发送与带独立处理的监听混音未实现
+- PTZ 只做 VISCA over IP：不支持 ONVIF、厂商 SDK 与串口 VISCA
+- 标注不进入 MultiCorder 的干净录制；"每目标是否包含标注"留给后续版本
+- 标题包装渲染 `Effect` 子树，但不实现完整的 `Layer.Composition` / `Storyboard.Animations` 动画引擎与 `DataFlags` 数据绑定
+- HEVC 可用在 SRT / UDP / RTP，RTMP 下需启用增强 RTMP
+
+### 测试
+
+- 新增十个目标，共 15 个：`mixvera_title_effects_tests`、`mixvera_chroma_region_tests`、`mixvera_audio_dsp_tests`、`mixvera_audio_bus_tests`、`mixvera_encoder_probe_tests`、`mixvera_stream_targets_tests`、`mixvera_stinger_transition_tests`、`mixvera_visca_client_tests`、`mixvera_telestrator_tests`、`mixvera_data_sources_tests`
+- `mixvera_new_services_tests` 改为断言 20 个设置页及其固定顺序
+- `ctest --test-dir build/mingw` 报告 15/15 通过
 
 ## [0.9.0] — 2026-12-15
 

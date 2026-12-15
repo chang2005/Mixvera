@@ -101,8 +101,68 @@ const char* transitionKindKey(TransitionKind kind)
         return "fly";
     case TransitionKind::Cube:
         return "cube";
+    case TransitionKind::Stinger:
+        return "stinger";
     }
     return "fade";
+}
+
+const char* audioBusName(AudioBus bus)
+{
+    switch (bus) {
+    case AudioBus::Master:
+        return "PGM";
+    case AudioBus::Aux1:
+        return "AUX 1";
+    case AudioBus::Aux2:
+        return "AUX 2";
+    case AudioBus::Aux3:
+        return "AUX 3";
+    case AudioBus::Aux4:
+        return "AUX 4";
+    case AudioBus::Aux5:
+        return "AUX 5";
+    }
+    return "PGM";
+}
+
+std::string audioBusKey(AudioBus bus)
+{
+    switch (bus) {
+    case AudioBus::Master:
+        return "master";
+    case AudioBus::Aux1:
+        return "aux1";
+    case AudioBus::Aux2:
+        return "aux2";
+    case AudioBus::Aux3:
+        return "aux3";
+    case AudioBus::Aux4:
+        return "aux4";
+    case AudioBus::Aux5:
+        return "aux5";
+    }
+    return "master";
+}
+
+AudioBus audioBusFromKey(const std::string& key)
+{
+    if (key == "aux1") {
+        return AudioBus::Aux1;
+    }
+    if (key == "aux2") {
+        return AudioBus::Aux2;
+    }
+    if (key == "aux3") {
+        return AudioBus::Aux3;
+    }
+    if (key == "aux4") {
+        return AudioBus::Aux4;
+    }
+    if (key == "aux5") {
+        return AudioBus::Aux5;
+    }
+    return AudioBus::Master;
 }
 
 TransitionKind transitionKindFromKey(const std::string& key)
@@ -125,6 +185,9 @@ TransitionKind transitionKindFromKey(const std::string& key)
     if (key == "cube") {
         return TransitionKind::Cube;
     }
+    if (key == "stinger") {
+        return TransitionKind::Stinger;
+    }
     return TransitionKind::Fade;
 }
 
@@ -145,8 +208,44 @@ const char* transitionKindLabel(TransitionKind kind)
         return "Fly";
     case TransitionKind::Cube:
         return "Cube";
+    case TransitionKind::Stinger:
+        return "Stinger";
     }
     return "Fade";
+}
+
+const char* stingerAudioModeKey(StingerAudioMode mode)
+{
+    return mode == StingerAudioMode::Clip ? "clip" : "mute";
+}
+
+StingerAudioMode stingerAudioModeFromKey(const std::string& key)
+{
+    return key == "clip" ? StingerAudioMode::Clip : StingerAudioMode::Mute;
+}
+
+const char* dataSourceKindKey(DataSourceKind kind)
+{
+    switch (kind) {
+    case DataSourceKind::File:
+        return "file";
+    case DataSourceKind::Http:
+        return "http";
+    case DataSourceKind::Literal:
+        break;
+    }
+    return "literal";
+}
+
+DataSourceKind dataSourceKindFromKey(const std::string& key)
+{
+    if (key == "file") {
+        return DataSourceKind::File;
+    }
+    if (key == "http") {
+        return DataSourceKind::Http;
+    }
+    return DataSourceKind::Literal;
 }
 
 } // namespace mixvera::core

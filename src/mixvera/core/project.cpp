@@ -125,6 +125,102 @@ Json playlistToJson(const Playlist& playlist)
         {"manual", playlist.manual}, {"clearOverlays", playlist.clearOverlays}};
 }
 
+Json streamTargetToJson(const ProjectStreamTarget& target)
+{
+    return Json{{"enabled", target.enabled},
+        {"name", target.name},
+        {"url", target.url},
+        {"key", target.key},
+        {"scaleHeight", target.scaleHeight},
+        {"fps", target.fps},
+        {"bitrateKbps", target.bitrateKbps},
+        {"encoder", target.encoder},
+        {"codec", target.codec},
+        {"enhancedRtmp", target.enhancedRtmp},
+        {"audioBus", audioBusKey(target.audioBus)}};
+}
+
+ProjectStreamTarget streamTargetFromJson(const Json& value)
+{
+    ProjectStreamTarget target;
+    target.enabled = value.value("enabled", false);
+    target.name = value.value("name", std::string());
+    target.url = value.value("url", std::string());
+    target.key = value.value("key", std::string());
+    target.scaleHeight = std::clamp(value.value("scaleHeight", 0), 0, 4320);
+    target.fps = std::clamp(value.value("fps", 0), 0, 120);
+    target.bitrateKbps = std::clamp(value.value("bitrateKbps", 4500), 200, 100000);
+    target.encoder = value.value("encoder", std::string("auto"));
+    const std::string codec = value.value("codec", std::string("h264"));
+    target.codec = codec == "hevc" ? "hevc" : "h264";
+    target.enhancedRtmp = value.value("enhancedRtmp", false);
+    target.audioBus = audioBusFromKey(value.value("audioBus", std::string("master")));
+    return target;
+}
+
+Json dspToJson(const AudioChannelDspState& dsp)
+{
+    Json bands = Json::array();
+    for (const auto& band : dsp.bands) {
+        bands.push_back(Json{{"on", band.enabled}, {"hz", band.frequencyHz},
+            {"gainDb", band.gainDb}, {"q", band.q}});
+    }
+    return Json{{"enabled", dsp.enabled},
+        {"highPassHz", dsp.highPassHz},
+        {"lowPassHz", dsp.lowPassHz},
+        {"bands", bands},
+        {"gate", Json{{"enabled", dsp.gateEnabled},
+                     {"thresholdDb", dsp.gateThresholdDb},
+                     {"rangeDb", dsp.gateRangeDb}}},
+        {"compressor", Json{{"enabled", dsp.compressorEnabled},
+                            {"thresholdDb", dsp.compressorThresholdDb},
+                            {"ratio", dsp.compressorRatio},
+                            {"makeupDb", dsp.compressorMakeupDb}}}};
+}
+
+AudioChannelDspState dspFromJson(const Json& value)
+{
+    AudioChannelDspState dsp;
+    if (!value.is_object()) {
+        return dsp;
+    }
+    dsp.enabled = value.value("enabled", false);
+    dsp.highPassHz = std::clamp(value.value("highPassHz", 0.0F), 0.0F, 2000.0F);
+    dsp.lowPassHz = std::clamp(value.value("lowPassHz", 0.0F), 0.0F, 24000.0F);
+    if (value.contains("bands") && value["bands"].is_array()) {
+        size_t index = 0;
+        for (const auto& entry : value["bands"]) {
+            if (index >= dsp.bands.size()) {
+                break;
+            }
+            if (entry.is_object()) {
+                auto& band = dsp.bands[index];
+                band.enabled = entry.value("on", false);
+                band.frequencyHz = std::clamp(entry.value("hz", 1000.0F), 20.0F, 20000.0F);
+                band.gainDb = std::clamp(entry.value("gainDb", 0.0F), -18.0F, 18.0F);
+                band.q = std::clamp(entry.value("q", 0.7F), 0.2F, 8.0F);
+            }
+            ++index;
+        }
+    }
+    if (value.contains("gate") && value["gate"].is_object()) {
+        const auto& gate = value["gate"];
+        dsp.gateEnabled = gate.value("enabled", false);
+        dsp.gateThresholdDb = std::clamp(gate.value("thresholdDb", -45.0F), -80.0F, 0.0F);
+        dsp.gateRangeDb = std::clamp(gate.value("rangeDb", 40.0F), 0.0F, 80.0F);
+    }
+    if (value.contains("compressor") && value["compressor"].is_object()) {
+        const auto& compressor = value["compressor"];
+        dsp.compressorEnabled = compressor.value("enabled", false);
+        dsp.compressorThresholdDb = std::clamp(
+            compressor.value("thresholdDb", -18.0F), -60.0F, 0.0F);
+        dsp.compressorRatio = std::clamp(compressor.value("ratio", 3.0F), 1.0F, 20.0F);
+        dsp.compressorMakeupDb = std::clamp(
+            compressor.value("makeupDb", 0.0F), 0.0F, 24.0F);
+    }
+    return dsp;
+}
+
 Playlist playlistFromJson(const Json& value)
 {
     Playlist playlist;
@@ -212,6 +308,13 @@ Project makeDefaultProject()
     project.programId = "scene-1";
     project.previewId = "scene-2";
     project.overlays = normalizedOverlays({});
+    for (const auto& input : project.inputs) {
+        if (input.hasAudio) {
+            AudioMixState mix;
+            mix.inputId = input.id;
+            project.audioMix.push_back(mix);
+        }
+    }
     return project;
 }
 
@@ -220,6 +323,19 @@ Json projectToJson(const Project& project)
     Json inputs = Json::array();
     for (const auto& input : project.inputs) {
         inputs.push_back(inputToJson(input));
+    }
+
+    Json audioMix = Json::array();
+    for (const auto& mix : project.audioMix) {
+        audioMix.push_back(Json{{"input", mix.inputId},
+            {"pan", mix.pan}, {"mask", mix.mixerMask}, {"dsp", dspToJson(mix.dsp)}});
+    }
+
+    Json audioBuses = Json::array();
+    for (size_t index = 1; index < project.audioBuses.size(); ++index) {
+        audioBuses.push_back(Json{{"bus", audioBusKey(static_cast<AudioBus>(index))},
+            {"gainDb", project.audioBuses[index].gainDb},
+            {"muted", project.audioBuses[index].muted}});
     }
 
     Json overlays = Json::array();
@@ -247,8 +363,41 @@ Json projectToJson(const Project& project)
         {"transition",
             Json{{"kind", transitionKindKey(project.transitionKind)},
                 {"durationMs", project.transitionDurationMs}}},
+        {"stinger",
+            Json{{"path", project.stinger.path},
+                {"cutPointMs", project.stinger.cutPointMs},
+                {"audio", stingerAudioModeKey(project.stinger.audio)},
+                {"durationMs", project.stinger.durationMs}}},
+        {"ptz",
+            Json{{"name", project.ptz.name},
+                {"address", project.ptz.address},
+                {"port", project.ptz.port},
+                {"panSpeed", project.ptz.panSpeed},
+                {"tiltSpeed", project.ptz.tiltSpeed},
+                {"zoomSpeed", project.ptz.zoomSpeed},
+                {"presets", [&] {
+                     Json list = Json::array();
+                     for (int preset : project.ptz.presets) {
+                         list.push_back(preset);
+                     }
+                     return list;
+                 }()}}},
+        {"dataSources", [&] {
+             Json list = Json::array();
+             for (const auto& source : project.dataSources) {
+                 list.push_back(Json{{"name", source.name},
+                     {"kind", dataSourceKindKey(source.kind)},
+                     {"source", source.source},
+                     {"intervalMs", source.intervalMs},
+                     {"enabled", source.enabled}});
+             }
+             return list;
+         }()},
         {"overlays", overlays},
         {"playlist", playlistToJson(project.playlist)},
+        {"audioMix", audioMix},
+        {"audioBuses", audioBuses},
+        {"recordingBus", audioBusKey(project.recordingBus)},
         {"outputs",
             Json{{"recordingDirectory", project.outputs.recordingDirectory},
                 {"streamUrl", project.outputs.streamUrl},
@@ -259,7 +408,14 @@ Json projectToJson(const Project& project)
                 {"audioBitrateKbps", project.outputs.audioBitrateKbps},
                 {"externalScreen", project.outputs.externalScreen},
                 {"externalAlwaysOnTop", project.outputs.externalAlwaysOnTop},
-                {"externalHideCursor", project.outputs.externalHideCursor}}}};
+                {"externalHideCursor", project.outputs.externalHideCursor},
+                {"streamTargets", [&] {
+                     Json list = Json::array();
+                     for (const auto& target : project.outputs.streamTargets) {
+                         list.push_back(streamTargetToJson(target));
+                     }
+                     return list;
+                 }()}}}};
 }
 
 Project projectFromJson(const Json& value)
@@ -288,6 +444,53 @@ Project projectFromJson(const Json& value)
         project.transitionKind = transitionKindFromKey(
             transition.value("kind", std::string("fade")));
         project.transitionDurationMs = transition.value("durationMs", 500U);
+    }
+
+    if (value.contains("stinger") && value["stinger"].is_object()) {
+        const auto& stinger = value["stinger"];
+        project.stinger.path = stinger.value("path", std::string());
+        project.stinger.cutPointMs = std::clamp(
+            stinger.value("cutPointMs", 0), 0, 60000);
+        project.stinger.audio = stingerAudioModeFromKey(
+            stinger.value("audio", std::string("mute")));
+        project.stinger.durationMs = std::clamp(
+            stinger.value("durationMs", 1000), 0, 60000);
+    }
+
+    if (value.contains("ptz") && value["ptz"].is_object()) {
+        const auto& ptz = value["ptz"];
+        project.ptz.name = ptz.value("name", std::string("PTZ Camera"));
+        project.ptz.address = ptz.value("address", std::string());
+        project.ptz.port = static_cast<std::uint16_t>(
+            std::clamp(ptz.value("port", 52381), 1, 65535));
+        project.ptz.panSpeed = std::clamp(ptz.value("panSpeed", 8), 1, 24);
+        project.ptz.tiltSpeed = std::clamp(ptz.value("tiltSpeed", 8), 1, 24);
+        project.ptz.zoomSpeed = std::clamp(ptz.value("zoomSpeed", 4), 0, 7);
+        if (ptz.contains("presets") && ptz["presets"].is_array()) {
+            for (std::size_t index = 0; index < project.ptz.presets.size()
+                && index < ptz["presets"].size(); ++index) {
+                const int preset = ptz["presets"][index].get<int>();
+                project.ptz.presets[index] = (preset >= 0 && preset <= 127) ? preset : -1;
+            }
+        }
+    }
+
+    if (value.contains("dataSources") && value["dataSources"].is_array()) {
+        for (const auto& entry : value["dataSources"]) {
+            if (!entry.is_object()) {
+                continue;
+            }
+            DataSource source;
+            source.name = entry.value("name", std::string("value"));
+            source.kind = dataSourceKindFromKey(
+                entry.value("kind", std::string("literal")));
+            source.source = entry.value("source", std::string());
+            source.intervalMs = std::clamp(entry.value("intervalMs", 1000), 250, 3600000);
+            source.enabled = entry.value("enabled", true);
+            if (!source.name.empty()) {
+                project.dataSources.push_back(source);
+            }
+        }
     }
 
     if (value.contains("overlays") && value["overlays"].is_array()) {
@@ -328,6 +531,49 @@ Project projectFromJson(const Json& value)
         project.playlist = playlistFromJson(value["playlist"]);
     }
 
+    if (value.contains("audioMix") && value["audioMix"].is_array()) {
+        for (const auto& entry : value["audioMix"]) {
+            if (!entry.is_object()) {
+                continue;
+            }
+            AudioMixState mix;
+            mix.inputId = entry.value("input", std::string());
+            if (mix.inputId.empty()) {
+                continue;
+            }
+            mix.pan = std::clamp(entry.value("pan", 0.0F), -1.0F, 1.0F);
+            mix.mixerMask = entry.value("mask", 1U) & 0x3F;
+            if (mix.mixerMask == 0) {
+                // A mask of zero would make the input inaudible everywhere with
+                // no visible cause, so fall back to the master bus.
+                mix.mixerMask = 1;
+            }
+            if (entry.contains("dsp")) {
+                mix.dsp = dspFromJson(entry["dsp"]);
+            }
+            project.audioMix.push_back(mix);
+        }
+    }
+
+    if (value.contains("audioBuses") && value["audioBuses"].is_array()) {
+        for (const auto& entry : value["audioBuses"]) {
+            if (!entry.is_object()) {
+                continue;
+            }
+            const auto bus = audioBusFromKey(entry.value("bus", std::string()));
+            const auto index = static_cast<size_t>(bus);
+            if (index == 0 || index >= project.audioBuses.size()) {
+                continue;
+            }
+            project.audioBuses[index].gainDb = std::clamp(
+                entry.value("gainDb", 0.0F), -60.0F, 12.0F);
+            project.audioBuses[index].muted = entry.value("muted", false);
+        }
+    }
+
+    project.recordingBus = audioBusFromKey(
+        value.value("recordingBus", std::string("master")));
+
     if (value.contains("outputs") && value["outputs"].is_object()) {
         const auto& outputs = value["outputs"];
         project.outputs.recordingDirectory = outputs.value(
@@ -346,6 +592,27 @@ Project projectFromJson(const Json& value)
             outputs.value("externalScreen", -1), -1, 16);
         project.outputs.externalAlwaysOnTop = outputs.value("externalAlwaysOnTop", false);
         project.outputs.externalHideCursor = outputs.value("externalHideCursor", true);
+
+        project.outputs.streamTargets.clear();
+        if (outputs.contains("streamTargets") && outputs["streamTargets"].is_array()) {
+            for (const auto& entry : outputs["streamTargets"]) {
+                if (!entry.is_object()) {
+                    continue;
+                }
+                project.outputs.streamTargets.push_back(streamTargetFromJson(entry));
+            }
+        }
+        // Older projects only carry the single legacy pair; promote it so the
+        // multi-target path sees one destination instead of none.
+        if (project.outputs.streamTargets.empty()
+            && (!project.outputs.streamUrl.empty() || !project.outputs.streamKey.empty())) {
+            ProjectStreamTarget legacy;
+            legacy.enabled = true;
+            legacy.name = "Stream 1";
+            legacy.url = project.outputs.streamUrl;
+            legacy.key = project.outputs.streamKey;
+            project.outputs.streamTargets.push_back(legacy);
+        }
     }
 
     if (project.inputs.empty()) {
@@ -367,6 +634,24 @@ Project projectFromJson(const Json& value)
             overlay.enabled = false;
         }
     }
+    // One mix entry per audio input, in input order, so the mixer always has a
+    // channel to show and a removed input never leaves a stale entry behind.
+    std::vector<AudioMixState> normalizedMix;
+    for (const auto& input : project.inputs) {
+        if (!input.hasAudio) {
+            continue;
+        }
+        AudioMixState mix;
+        mix.inputId = input.id;
+        for (const auto& candidate : project.audioMix) {
+            if (candidate.inputId == input.id) {
+                mix = candidate;
+                break;
+            }
+        }
+        normalizedMix.push_back(mix);
+    }
+    project.audioMix = std::move(normalizedMix);
     project.playlist.items.erase(std::remove_if(project.playlist.items.begin(),
                                     project.playlist.items.end(),
                                     [&](const PlaylistItem& item) {

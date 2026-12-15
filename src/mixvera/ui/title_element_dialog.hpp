@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mixvera/ui/media/title_effects.hpp"
 #include "mixvera/ui/media/title_package.hpp"
 
 #include <QColor>
@@ -9,11 +10,14 @@
 #include <QSize>
 #include <QVector>
 
+class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QSpinBox;
 class QStackedWidget;
 class QTimer;
 
@@ -30,11 +34,12 @@ public:
         const QHash<QString, QString>& textValues,
         const QHash<QString, QColor>& colourValues,
         const QHash<QString, QString>& imageValues, QSize canvas,
-        QWidget* parent = nullptr);
+        QWidget* parent = nullptr, const QHash<QString, QString>& effectValues = {});
 
     QHash<QString, QString> textValues() const;
     QHash<QString, QColor> colourValues() const;
     QHash<QString, QString> imageValues() const;
+    QHash<QString, QString> effectValues() const;
 
 private:
     void buildUi();
@@ -48,6 +53,10 @@ private:
     void browseImage();
     void resetImage();
     void showColour(const QColor& colour);
+    void editEffects();
+    void chooseEffectColour();
+    void resetEffects();
+    void showEffects();
     const TitleElementInfo* currentInfo() const;
 
     TitlePackage package_;
@@ -55,6 +64,7 @@ private:
     QHash<QString, QString> texts_;
     QHash<QString, QColor> colours_;
     QHash<QString, QString> images_;
+    QHash<QString, QString> effects_;
     QSize canvas_;
     int currentRow_ = -1;
     bool updating_ = false;
@@ -65,6 +75,7 @@ private:
     QLabel* propertyHint_ = nullptr;
     QLabel* preview_ = nullptr;
     QStackedWidget* pages_ = nullptr;
+    QWidget* effectPage_ = nullptr;
     QPlainTextEdit* textEdit_ = nullptr;
     QPushButton* colourButton_ = nullptr;
     QLabel* colourValue_ = nullptr;
@@ -72,6 +83,16 @@ private:
     QLineEdit* imagePath_ = nullptr;
     QPushButton* imageBrowse_ = nullptr;
     QPushButton* imageReset_ = nullptr;
+    QComboBox* effectKind_ = nullptr;
+    QSpinBox* effectBlur_ = nullptr;
+    QSpinBox* effectOffsetX_ = nullptr;
+    QSpinBox* effectOffsetY_ = nullptr;
+    QSpinBox* effectSkewX_ = nullptr;
+    QSpinBox* effectSkewY_ = nullptr;
+    QPushButton* effectColour_ = nullptr;
+    QPushButton* effectReset_ = nullptr;
+    QLabel* effectHint_ = nullptr;
+    QColor effectColourValue_ = QColor(0, 0, 0, 160);
     QTimer* previewTimer_ = nullptr;
     QElapsedTimer previewClock_;
 };

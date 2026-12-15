@@ -417,18 +417,22 @@ void NewServicesTest::settingsDialogHasEveryPage()
     auto* pages = dialog.findChild<QStackedWidget*>(QStringLiteral("settingsPages"));
     QVERIFY(nav != nullptr);
     QVERIFY(pages != nullptr);
-    QCOMPARE(nav->count(), 16);
-    QCOMPARE(pages->count(), 16);
+    QCOMPARE(nav->count(), 20);
+    QCOMPARE(pages->count(), 20);
     const QStringList expected = {
         QStringLiteral("Display"),
         QStringLiteral("Output / I / SRT"),
         QStringLiteral("Options"),
         QStringLiteral("Performance"),
         QStringLiteral("Decoders"),
+        QStringLiteral("PTZ"),
+        QStringLiteral("Data Sources"),
         QStringLiteral("Recording"),
         QStringLiteral("External Output"),
         QStringLiteral("Audio"),
+        QStringLiteral("Audio DSP"),
         QStringLiteral("Audio Output"),
+        QStringLiteral("Stream Targets"),
         QStringLiteral("Web Controller"),
         QStringLiteral("Tally Lights"),
         QStringLiteral("Shortcuts"),

@@ -1,8 +1,8 @@
 # Mixvera 界面规格
 
-这份文档记录 Mixvera 的界面布局、配色与术语约定，覆盖 `0.3.0` 布局、`0.4.0` 主题 / 调音台 / 设置界面、`0.5.0`–`0.6.0` 叠加层 / 转场 / 标题 / 竖屏画布 / 抠像 / 字幕 / 标题包装、`0.7.0`–`0.8.0` 的工作区、Input Select、设置分类与控制界面，以及 `0.9.0` 的混音总线电平与主输出控制。实现约定（token 表、尺寸、交互）另见 [DESIGN.md](DESIGN.md)。
+**简体中文** ｜ [English](UI-SPEC.en.md)
 
-> English: [UI-SPEC.en.md](UI-SPEC.en.md)
+这份文档记录 Mixvera 的界面布局、配色与术语约定，覆盖 `0.3.0` 布局、`0.4.0` 主题 / 调音台 / 设置界面、`0.5.0`–`0.6.0` 叠加层 / 转场 / 标题 / 竖屏画布 / 抠像 / 字幕 / 标题包装、`0.7.0`–`0.8.0` 的工作区、Input Select、设置分类与控制界面，`0.9.0` 的混音总线电平与主输出控制，以及 `0.9.1` 的六总线调音台、Stinger 转场、PTZ / 数据源 / 推流目标设置页与标注工具条。实现约定（token 表、尺寸、交互）另见 [DESIGN.md](DESIGN.md)。
 
 ## 主窗口布局与配色
 
@@ -183,6 +183,35 @@ Mixvera 的中文术语采用现场导播的通行说法：
 | 调音台底部提示 | 「Programme mix: every audible input is summed and recorded with the video.」 |
 
 新增截图：`docs/demo/mixvera-0.9-mixer-zh.png`、`mixvera-0.9-settings-audio-zh.png`。
+
+## 0.9.1：六总线、Stinger 与四个新对话框
+
+| 界面 | 内容 |
+| --- | --- |
+| 转场列 → Stinger | `Stinger` 类型按钮；选中后展开「Choose Clip…」、`Cut at`（毫秒，0 表示片段中点）、`Audio`（Mute / Play clip audio）；未选片段时按钮提示「No clip selected」 |
+| 调音台通道条 → DSP | 名称下方的 `DSP` 按钮，处理链启用时保持点亮；打开该通道的 DSP 编辑器 |
+| 调音台通道条 → 路由 | `PGM` + `1`–`5` 六个小按钮，对应 `mixerMask` 六位；按下的位决定送哪几条总线 |
+| 调音台 AUX 发送机架 | 主条右侧五列 `AUX 1`–`AUX 5`，每列发送电平、`M` 静音与峰值表；提示「PGM is the master bus. AUX 1–5 carry the inputs routed to them, post-fader and before the master fader.」 |
+| 设置 → PTZ | 「PTZ 控制」卡片（未配置摄像机时的说明与「打开 PTZ 控制…」按钮）与「预置位」卡片 |
+| 设置 → 数据源 | 「命名值」卡片（列表为空时的说明与「编辑数据源…」按钮）与绑定 / 过期说明 |
+| 设置 → 音频 DSP | 「输入处理链」「噪声门与压缩器」「总线」「录制来源」四张卡片 |
+| 设置 → 推流目标 | 「目标」卡片（列表为空时的说明与「编辑推流目标…」按钮）与「协议 × 编码」说明 |
+| 工具菜单 | `PTZ 控制…`（`Ctrl+Alt+P`）、`标注`（可勾选，`Ctrl+Alt+T`）、`清除标注` |
+| PTZ 控制对话框 | 8 向盘 + 变焦 / 对焦摇杆 + 6 个预置位 + 状态行 |
+| 数据源对话框 | 名称、类型（字面量 / 文件 / HTTP）、来源、间隔、启用；状态行显示最后错误或「已过期」 |
+| 推流目标对话框 | 目标表（启用、名称、URL、分辨率、帧率、码率、编码、总线）与逐目标编辑区 |
+| 标题元素对话框 → 特效 | 类型（Shadow / Glow / Blur / Skew / Flip X / Flip Y）、数量、颜色、偏移、角度 |
+| 添加输入 → 抠像 → 区域 | 范围下拉（整幅 / 矩形 / 多边形）、矩形 X / Y / W / H 百分比、多边形点列 |
+
+新增截图（中英各一份）：
+
+- `mixvera-0.9-mixer-zh.png` / `-en.png`（工作区 + 调音台，含 Stinger 按钮、DSP 与 AUX 机架）
+- `mixvera-0.9.1-settings-dsp-zh.png` / `-en.png`（音频 DSP 页）
+- `mixvera-0.9.1-settings-ptz-zh.png` / `-en.png`（PTZ 页）
+- `mixvera-0.9.1-settings-data-zh.png` / `-en.png`（数据源页）
+- `mixvera-0.9.1-settings-stream-zh.png` / `-en.png`（推流目标页）
+- `mixvera-0.9.1-daylight-zh.png` / `-en.png`（Daylight 主题下的 0.9.1 工作区）
+- `mixvera-demo-zh.png` / `-en.png`（默认工程整窗）
 
 ## 复现截图
 

@@ -1,5 +1,9 @@
 #pragma once
 
+#include "mixvera/core/domain_types.hpp"
+#include "mixvera/core/project.hpp"
+#include "mixvera/services/data_source_service.hpp"
+#include "mixvera/services/ptz_service.hpp"
 #include "mixvera/ui/app_settings.hpp"
 #include "mixvera/ui/shortcut_bindings.hpp"
 #include "mixvera/ui/theme.hpp"
@@ -49,6 +53,10 @@ public:
     int recordingBitrateKbps() const;
     QString recordingContainer() const;
     bool recordingFragmented() const;
+    /// Which bus the recorder takes. Project scoped, edited on the Audio DSP
+    /// page because that is where an operator looks for it.
+    void setRecordingBus(core::AudioBus bus);
+    core::AudioBus recordingBus() const;
 
     void setExternalOutput(int screenIndex, bool alwaysOnTop, bool hideCursor);
     int externalScreen() const;
@@ -73,6 +81,23 @@ public:
     void setAppSettings(const AppSettings& settings);
     AppSettings appSettings() const;
 
+    /// The project's stream destinations. The Stream Targets page edits a copy
+    /// and MainWindow writes it back on OK.
+    void setStreamTargets(const std::vector<core::ProjectStreamTarget>& targets);
+    std::vector<core::ProjectStreamTarget> streamTargets() const;
+
+    /// The PTZ camera. The PTZ page opens the live control dialog, so it edits
+    /// the camera in place rather than on OK.
+    /// Both services are optional; when they are set the pages drive the live
+    /// camera and data sources, otherwise they only edit the copy.
+    void setServices(services::PtzService* ptz, services::DataSourceService* dataSources);
+    void setPtzCamera(const core::PtzCamera& camera);
+    core::PtzCamera ptzCamera() const { return ptz_; }
+
+    /// Named values titles bind with `{{name}}`.
+    void setDataSources(const std::vector<core::DataSource>& sources);
+    std::vector<core::DataSource> dataSources() const { return dataSources_; }
+
 public slots:
     void accept() override;
 
@@ -87,6 +112,7 @@ private:
     QWidget* buildDisplayPage();
     QWidget* buildVideoPage();
     QWidget* buildAudioPage();
+    QWidget* buildAudioDspPage();
     QWidget* buildRecordingPage();
     QWidget* buildExternalPage();
     QWidget* buildShortcutsPage();
@@ -94,7 +120,10 @@ private:
     QWidget* buildOptionsPage();
     QWidget* buildPerformancePage();
     QWidget* buildDecodersPage();
+    QWidget* buildPtzPage();
+    QWidget* buildDataSourcePage();
     QWidget* buildAudioOutputPage();
+    QWidget* buildStreamTargetsPage();
     QWidget* buildWebControllerPage();
     QWidget* buildTallyPage();
     QWidget* buildActivatorsPage();
@@ -102,8 +131,12 @@ private:
     QWidget* buildAlertsPage();
     QWidget* pageShell(const QString& title, const QString& hint, QWidget* content);
 
+    void updatePtzSummary();
+    void updateDataSourceSummary();
+
     void selectTheme(theme::ThemeId id, bool notify);
     void updateAspectLabel();
+    void updateStreamSummary();
     void syncModeFromSize();
     void syncPresetFromSize();
     void addAdvanced(QWidget* widget);
@@ -129,6 +162,8 @@ private:
     QCheckBox* restoreSession_ = nullptr;
     QLineEdit* recordingDirectory_ = nullptr;
     QComboBox* recordingContainer_ = nullptr;
+    /// Which of the six buses the recorder and streamer carry.
+    QComboBox* recordingBus_ = nullptr;
     QSpinBox* recordingBitrate_ = nullptr;
     QCheckBox* recordingFragmented_ = nullptr;
     QComboBox* externalScreen_ = nullptr;
@@ -136,6 +171,20 @@ private:
     QCheckBox* externalHideCursor_ = nullptr;
     QLineEdit* streamUrl_ = nullptr;
     QLineEdit* streamKey_ = nullptr;
+    /// Stream Targets page: a summary of the edited list plus its editor.
+    std::vector<core::ProjectStreamTarget> streamTargets_;
+    QLabel* streamSummary_ = nullptr;
+    QPushButton* streamEdit_ = nullptr;
+    core::PtzCamera ptz_;
+    /// The live services, owned by MainWindow. Null in a settings dialog built
+    /// on its own (tests), where the pages fall back to editing the copy.
+    services::PtzService* ptzService_ = nullptr;
+    QLabel* ptzSummary_ = nullptr;
+    QPushButton* ptzOpen_ = nullptr;
+    std::vector<core::DataSource> dataSources_;
+    services::DataSourceService* dataSourceService_ = nullptr;
+    QLabel* dataSourceSummary_ = nullptr;
+    QPushButton* dataSourceEdit_ = nullptr;
     QLabel* outputSize_ = nullptr;
     QComboBox* inputSize_ = nullptr;
     QLabel* previewSwatch_ = nullptr;

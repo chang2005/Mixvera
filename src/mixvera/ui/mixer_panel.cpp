@@ -1,13 +1,17 @@
 #include "mixvera/ui/mixer_panel.hpp"
 
+#include "mixvera/ui/audio_dsp_panel.hpp"
 #include "mixvera/ui/theme.hpp"
 
+#include <QDialog>
 #include <QEvent>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
 #include <QStyle>
@@ -182,6 +186,7 @@ MixerPanel::MixerPanel(QWidget* parent)
     auto* meter = new LevelMeter(master, true);
     meter->setObjectName("masterMeter");
     masterMeter_ = meter;
+    busMeters_[0] = meter;
     masterLayout->addWidget(meter, 1, Qt::AlignHCenter);
 
     masterDb_ = caption(QStringLiteral("-∞"), "channelDb", master);
@@ -196,6 +201,7 @@ MixerPanel::MixerPanel(QWidget* parent)
     masterFader->setFixedWidth(26);
     masterFader->setToolTip(tr("Master gain. Double-click to reset to 0 dB."));
     masterFader->installEventFilter(this);
+    busFaders_[0] = masterFader;
     connect(masterFader, &QSlider::valueChanged, this, &MixerPanel::masterGainChanged);
     masterLayout->addWidget(masterFader, 1, Qt::AlignHCenter);
 
@@ -205,6 +211,7 @@ MixerPanel::MixerPanel(QWidget* parent)
     masterMute->setCheckable(true);
     masterMute->setToolTip(tr("Mute the programme mix"));
     masterMute->setFixedHeight(20);
+    busMutes_[0] = masterMute;
     connect(masterMute, &QToolButton::toggled, this, &MixerPanel::masterMuteChanged);
     masterLayout->addWidget(masterMute);
 
@@ -214,8 +221,63 @@ MixerPanel::MixerPanel(QWidget* parent)
     body->addWidget(master);
     root->addLayout(body, 1);
 
-    auto* hint = new QLabel(tr("Programme mix: every audible input is summed and recorded "
-                               "with the video."),
+    // AUX send rack: one trim and meter per send, so an operator can see that
+    // an AUX feed is alive without leaving the mixer.
+    auto* auxRack = new QFrame(this);
+    auxRack->setObjectName("auxRack");
+    auto* auxLayout = new QHBoxLayout(auxRack);
+    auxLayout->setContentsMargins(4, 4, 4, 4);
+    auxLayout->setSpacing(4);
+    for (int index = 1; index < core::kAudioBusCount; ++index) {
+        auto* column = new QVBoxLayout;
+        column->setSpacing(2);
+        auto* label = caption(QString::fromLatin1(core::audioBusName(
+                                  static_cast<core::AudioBus>(index))),
+            "channelName", auxRack);
+        label->setAlignment(Qt::AlignCenter);
+        column->addWidget(label);
+
+        auto* auxMeter = new LevelMeter(auxRack);
+        auxMeter->setObjectName("busMeter");
+        auxMeter->setFixedHeight(44);
+        auxMeter->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        busMeters_[static_cast<size_t>(index)] = auxMeter;
+        column->addWidget(auxMeter, 0, Qt::AlignHCenter);
+
+        auto* fader = new QSlider(Qt::Vertical, auxRack);
+        fader->setObjectName("busFader");
+        fader->setRange(-60, 12);
+        fader->setValue(0);
+        fader->setPageStep(3);
+        fader->setFixedWidth(20);
+        fader->setMinimumHeight(48);
+        fader->setToolTip(tr("AUX send level. Post-fader, pre master fader."));
+        fader->installEventFilter(this);
+        busFaders_[static_cast<size_t>(index)] = fader;
+        connect(fader, &QSlider::valueChanged, this, [this, index](int value) {
+            emit busGainChanged(index, static_cast<float>(value));
+        });
+        column->addWidget(fader, 0, Qt::AlignHCenter);
+
+        auto* mute = new QToolButton(auxRack);
+        mute->setObjectName("muteButton");
+        mute->setText(QStringLiteral("M"));
+        mute->setCheckable(true);
+        mute->setFixedSize(20, 16);
+        mute->setToolTip(tr("Mute this AUX send"));
+        busMutes_[static_cast<size_t>(index)] = mute;
+        connect(mute, &QToolButton::toggled, this, [this, index](bool checked) {
+            emit busMuteChanged(index, checked);
+        });
+        column->addWidget(mute, 0, Qt::AlignHCenter);
+
+        auxLayout->addLayout(column);
+    }
+    auxLayout->addStretch();
+    root->addWidget(auxRack);
+
+    auto* hint = new QLabel(tr("PGM is the master bus. AUX 1–5 carry the inputs routed "
+                               "to them, post-fader and before the master fader."),
         this);
     hint->setObjectName("mixerHint");
     hint->setWordWrap(true);
@@ -248,6 +310,9 @@ void MixerPanel::rebuildChannels()
     }
 
     channelMeters_.clear();
+    channelPreMeters_.clear();
+    channelReductions_.clear();
+    routingButtons_.clear();
     int audioChannels = 0;
     for (const auto& input : inputs_) {
         if (!input.hasAudio) {
@@ -255,13 +320,19 @@ void MixerPanel::rebuildChannels()
         }
 
         float gain = 0.0F;
+        float pan = 0.0F;
+        std::uint32_t mask = 1;
         bool muted = false;
         bool solo = false;
+        core::AudioChannelDspState dsp;
         for (const auto& channel : channels_) {
             if (channel.inputId == input.id) {
                 gain = channel.gainDb;
+                pan = channel.pan;
+                mask = channel.mixerMask;
                 muted = channel.muted;
                 solo = channel.solo;
+                dsp = channel.dsp;
                 break;
             }
         }
@@ -269,7 +340,7 @@ void MixerPanel::rebuildChannels()
         auto* strip = new QFrame(stripArea_);
         strip->setObjectName("channelStrip");
         strip->setProperty("inputId", QString::fromStdString(input.id));
-        strip->setFixedWidth(74);
+        strip->setFixedWidth(88);
         auto* col = new QVBoxLayout(strip);
         col->setContentsMargins(4, 5, 4, 5);
         col->setSpacing(3);
@@ -280,7 +351,7 @@ void MixerPanel::rebuildChannels()
         col->addWidget(index);
 
         const QString name = QString::fromStdString(input.name);
-        auto* nameLabel = caption(elide(name, 64, fontMetrics()), "channelName", strip);
+        auto* nameLabel = caption(elide(name, 78, fontMetrics()), "channelName", strip);
         nameLabel->setAlignment(Qt::AlignCenter);
         nameLabel->setToolTip(name);
         col->addWidget(nameLabel);
@@ -289,12 +360,33 @@ void MixerPanel::rebuildChannels()
         db->setAlignment(Qt::AlignCenter);
         col->addWidget(db);
 
-        auto* meter = new LevelMeter(strip);
-        meter->setObjectName("channelMeter");
-        meter->setFixedHeight(48);
-        meter->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-        col->addWidget(meter, 0, Qt::AlignHCenter);
-        channelMeters_[input.id] = meter;
+        // Two meters side by side: pre-fader on the left, post-fader on the
+        // right. The gap between them is the fader and DSP chain in one glance.
+        auto* meters = new QHBoxLayout;
+        meters->setSpacing(2);
+        auto* preMeter = new LevelMeter(strip);
+        preMeter->setObjectName("channelPreMeter");
+        preMeter->setFixedHeight(44);
+        preMeter->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        preMeter->setToolTip(tr("Pre-fader level"));
+        auto* postMeter = new LevelMeter(strip);
+        postMeter->setObjectName("channelMeter");
+        postMeter->setFixedHeight(44);
+        postMeter->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        postMeter->setToolTip(tr("Post-fader level"));
+        meters->addWidget(preMeter);
+        meters->addWidget(postMeter);
+        meters->addStretch();
+        col->addLayout(meters);
+        channelPreMeters_[input.id] = preMeter;
+        channelMeters_[input.id] = postMeter;
+
+        auto* reduction = caption(QString(), "channelReduction", strip);
+        reduction->setAlignment(Qt::AlignCenter);
+        reduction->setToolTip(tr("Compressor gain reduction"));
+        reduction->hide();
+        col->addWidget(reduction);
+        channelReductions_[input.id] = reduction;
 
         auto* slider = new QSlider(Qt::Vertical, strip);
         slider->setObjectName("channelFader");
@@ -305,6 +397,15 @@ void MixerPanel::rebuildChannels()
         slider->setToolTip(tr("Channel gain. Double-click to reset to 0 dB."));
         slider->installEventFilter(this);
         col->addWidget(slider, 1, Qt::AlignHCenter);
+
+        auto* panSlider = new QSlider(Qt::Horizontal, strip);
+        panSlider->setObjectName("channelPan");
+        panSlider->setRange(-100, 100);
+        panSlider->setValue(static_cast<int>(std::lround(pan * 100.0F)));
+        panSlider->setFixedHeight(14);
+        panSlider->setToolTip(tr("Pan. Double-click to centre."));
+        panSlider->installEventFilter(this);
+        col->addWidget(panSlider);
 
         auto* buttons = new QHBoxLayout;
         buttons->setSpacing(3);
@@ -326,6 +427,41 @@ void MixerPanel::rebuildChannels()
         buttons->addWidget(soloButton);
         col->addLayout(buttons);
 
+        // EQ, gate and compressor for this input. The button opens an editor
+        // for the whole chain; it lights up when the chain is actually doing
+        // something, so a bypassed channel is visible without opening it.
+        auto* dspButton = new QToolButton(strip);
+        dspButton->setObjectName("channelDsp");
+        dspButton->setText(tr("DSP"));
+        dspButton->setFixedHeight(18);
+        dspButton->setCheckable(true);
+        dspButton->setChecked(dsp.enabled);
+        dspButton->setToolTip(tr("EQ, noise gate and compressor for this input"));
+        col->addWidget(dspButton);
+
+        // Routing: PGM plus AUX 1–5, three per row so the strip stays narrow.
+        auto* routing = new QGridLayout;
+        routing->setContentsMargins(0, 0, 0, 0);
+        routing->setSpacing(2);
+        std::vector<QWidget*> routeButtons;
+        for (int busIndex = 0; busIndex < core::kAudioBusCount; ++busIndex) {
+            auto* route = new QToolButton(strip);
+            route->setObjectName("routeButton");
+            route->setText(busIndex == 0
+                    ? QStringLiteral("P")
+                    : QString::number(busIndex));
+            route->setCheckable(true);
+            route->setChecked((mask & (1U << busIndex)) != 0);
+            route->setFixedSize(25, 16);
+            route->setToolTip(tr("Route to %1")
+                    .arg(QString::fromLatin1(core::audioBusName(
+                        static_cast<core::AudioBus>(busIndex)))));
+            routing->addWidget(route, busIndex / 3, busIndex % 3);
+            routeButtons.push_back(route);
+        }
+        col->addLayout(routing);
+        routingButtons_[input.id] = routeButtons;
+
         const QString id = QString::fromStdString(input.id);
         connect(slider, &QSlider::valueChanged, this, [this, id, db](int value) {
             db->setText(formatDb(value));
@@ -336,6 +472,16 @@ void MixerPanel::rebuildChannels()
                 }
             }
             emit gainChanged(id, static_cast<float>(value));
+        });
+        connect(panSlider, &QSlider::valueChanged, this, [this, id](int value) {
+            const float pan = static_cast<float>(value) / 100.0F;
+            for (auto& channel : channels_) {
+                if (channel.inputId == id.toStdString()) {
+                    channel.pan = pan;
+                    break;
+                }
+            }
+            emit panChanged(id, pan);
         });
         connect(mute, &QToolButton::toggled, this, [this, id](bool checked) {
             for (auto& channel : channels_) {
@@ -356,6 +502,77 @@ void MixerPanel::rebuildChannels()
             updateSoloState();
             emit soloChanged(id, checked);
         });
+        connect(dspButton, &QToolButton::clicked, this, [this, id, dspButton] {
+            // The panel edits a copy that lives for the duration of the dialog.
+            // It is seeded from channels_ rather than from the strip's local
+            // snapshot so a second visit shows edits made in the first.
+            core::AudioChannelDspState current;
+            for (const auto& channel : channels_) {
+                if (channel.inputId == id.toStdString()) {
+                    current = channel.dsp;
+                    break;
+                }
+            }
+
+            AudioDspPanel panel(this);
+            panel.setInputName(id);
+            panel.setDsp(current);
+            QObject::connect(&panel, &AudioDspPanel::dspChanged, this,
+                [this, id, dspButton](const core::AudioChannelDspState& updated) {
+                    dspButton->setChecked(updated.enabled);
+                    for (auto& channel : channels_) {
+                        if (channel.inputId == id.toStdString()) {
+                            channel.dsp = updated;
+                            break;
+                        }
+                    }
+                    emit dspChanged(id, updated);
+                });
+
+            QDialog dialog(this);
+            dialog.setWindowTitle(tr("DSP — %1").arg(id));
+            dialog.resize(430, 620);
+            auto* layout = new QVBoxLayout(&dialog);
+            auto* scroll = new QScrollArea(&dialog);
+            scroll->setWidgetResizable(true);
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setWidget(&panel);
+            layout->addWidget(scroll, 1);
+            auto* close = new QPushButton(tr("Close"), &dialog);
+            close->setObjectName("dialogPrimary");
+            connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+            auto* footer = new QHBoxLayout;
+            footer->addStretch();
+            footer->addWidget(close);
+            layout->addLayout(footer);
+            dialog.exec();
+        });
+        for (int busIndex = 0; busIndex < core::kAudioBusCount; ++busIndex) {
+            auto* route = qobject_cast<QToolButton*>(routeButtons[static_cast<size_t>(busIndex)]);
+            connect(route, &QToolButton::toggled, this, [this, id] {
+                // Rebuild the mask from the buttons themselves: they are the
+                // source of truth for this gesture, so a click that turns the
+                // last bus off is honoured instead of being read back stale.
+                const auto buttons = routingButtons_.find(id.toStdString());
+                if (buttons == routingButtons_.end()) {
+                    return;
+                }
+                std::uint32_t mask = 0;
+                for (size_t index = 0; index < buttons->second.size(); ++index) {
+                    const auto* button = qobject_cast<QToolButton*>(buttons->second[index]);
+                    if (button && button->isChecked()) {
+                        mask |= 1U << index;
+                    }
+                }
+                for (auto& channel : channels_) {
+                    if (channel.inputId == id.toStdString()) {
+                        channel.mixerMask = mask;
+                        break;
+                    }
+                }
+                emit routingChanged(id, mask);
+            });
+        }
 
         layout->insertWidget(layout->count() - 1, strip);
         ++audioChannels;
@@ -405,6 +622,22 @@ void MixerPanel::updateSoloState()
     }
 }
 
+void MixerPanel::updateRoutingButtons(const QString& inputId, std::uint32_t mask)
+{
+    const auto it = routingButtons_.find(inputId.toStdString());
+    if (it == routingButtons_.end()) {
+        return;
+    }
+    for (size_t index = 0; index < it->second.size(); ++index) {
+        auto* button = qobject_cast<QToolButton*>(it->second[index]);
+        if (!button) {
+            continue;
+        }
+        const QSignalBlocker blocker(button);
+        button->setChecked((mask & (1U << index)) != 0);
+    }
+}
+
 void MixerPanel::setChannelLevels(const std::map<std::string, float>& levels)
 {
     for (const auto& [id, widget] : channelMeters_) {
@@ -414,6 +647,36 @@ void MixerPanel::setChannelLevels(const std::map<std::string, float>& levels)
         }
         const auto it = levels.find(id);
         meter->setLevel(it == levels.end() ? -60.0F : it->second);
+    }
+}
+
+void MixerPanel::setChannelMeters(const std::map<std::string, AudioChannelMeters>& meters)
+{
+    for (const auto& [id, values] : meters) {
+        if (auto* widget = channelPreMeters_[id]) {
+            if (auto* meter = dynamic_cast<LevelMeter*>(widget)) {
+                meter->setLevel(values.inputDb);
+            }
+        }
+        if (auto* widget = channelMeters_[id]) {
+            if (auto* meter = dynamic_cast<LevelMeter*>(widget)) {
+                meter->setLevel(values.outputDb);
+            }
+        }
+        if (auto* reduction = channelReductions_[id]) {
+            if (values.reductionDb >= 0.5F) {
+                reduction->setText(QStringLiteral("-%1 dB")
+                        .arg(QString::number(values.reductionDb, 'f', 1)));
+                reduction->show();
+            } else {
+                reduction->hide();
+            }
+        }
+    }
+    // Keep the routing row in step with the engine, which is the only place a
+    // mask can change from outside this panel (a project load, a script).
+    for (const auto& channel : channels_) {
+        updateRoutingButtons(QString::fromStdString(channel.inputId), channel.mixerMask);
     }
 }
 
@@ -428,12 +691,40 @@ void MixerPanel::setMasterLevel(float levelDb)
     }
 }
 
+void MixerPanel::setBusLevels(const std::array<float, core::kAudioBusCount>& levels)
+{
+    for (size_t index = 0; index < busMeters_.size(); ++index) {
+        if (auto* meter = dynamic_cast<LevelMeter*>(busMeters_[index])) {
+            meter->setLevel(levels[index]);
+        }
+    }
+}
+
+void MixerPanel::setBusStates(const std::array<core::AudioBusState, core::kAudioBusCount>& states)
+{
+    for (size_t index = 1; index < states.size(); ++index) {
+        if (auto* fader = qobject_cast<QSlider*>(busFaders_[index])) {
+            const QSignalBlocker blocker(fader);
+            fader->setValue(static_cast<int>(std::lround(states[index].gainDb)));
+        }
+        if (auto* mute = busMutes_[index]) {
+            const QSignalBlocker blocker(mute);
+            mute->setChecked(states[index].muted);
+        }
+    }
+}
+
 bool MixerPanel::eventFilter(QObject* watched, QEvent* event)
 {
     if (event->type() == QEvent::MouseButtonDblClick) {
         if (auto* slider = qobject_cast<QSlider*>(watched)) {
             if (slider->objectName() == QLatin1String("channelFader")
-                || slider->objectName() == QLatin1String("masterFader")) {
+                || slider->objectName() == QLatin1String("masterFader")
+                || slider->objectName() == QLatin1String("busFader")) {
+                slider->setValue(0);
+                return true;
+            }
+            if (slider->objectName() == QLatin1String("channelPan")) {
                 slider->setValue(0);
                 return true;
             }

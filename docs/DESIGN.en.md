@@ -1,8 +1,8 @@
-# Mixvera design notes (0.9)
+# Mixvera design notes (0.9.1)
 
-This document records the design rationale and implementation conventions behind the 0.9 interface, themes, mixer, settings dialog and input/output backends, along with the overlays, transitions, titles, portrait canvas, keying, captions and title packages of 0.5–0.6, the display modes, new inputs, input effects, PlayList, output windows, presets and shortcuts of 0.7, the stream / NDI / DVD / Instant Replay / PowerPoint / Virtual Set / browser inputs, MultiCorder, web controller, tally, scripting, activators and alerts of 0.8, and the 0.9 mix bus with audio in outputs. The interface record for colours and control semantics lives in [UI-SPEC.en.md](UI-SPEC.en.md).
+[简体中文](DESIGN.md) ｜ **English**
 
-> 中文版：[DESIGN.md](DESIGN.md)
+This document records the design rationale and implementation conventions behind the 0.9.1 interface, themes, mixer, settings dialog and input/output backends, along with the overlays, transitions, titles, portrait canvas, keying, captions and title packages of 0.5–0.6, the display modes, new inputs, input effects, PlayList, output windows, presets and shortcuts of 0.7, the stream / NDI / DVD / Instant Replay / PowerPoint / Virtual Set / browser inputs, MultiCorder, web controller, tally, scripting, activators and alerts of 0.8, the 0.9 mix bus with audio in outputs, and the six-bus DSP, Stinger, PTZ, telestrator, data sources, hardware encoding, multi-target streaming and title Effect / region keying of 0.9.1. The interface record for colours and control semantics lives in [UI-SPEC.en.md](UI-SPEC.en.md).
 
 One rule covers everything: **the interface follows the conventions of professional production software for layout and colour values, and copies no proprietary code, icons, fonts or assets.**
 
@@ -94,7 +94,13 @@ The master strip (fixed 96 px wide): the `MASTER` title, a meter with 0 / -6 / -
 
 Since 0.9 each channel also carries a 48 px peak meter between the name and the dB value, sharing `LevelMeter` and the same ballistics as the master.
 
-The panel footer reads: the programme mix sums every audible input and records it with the video.
+0.9.1 adds three things below the strip, all inside the existing 74 px channel width:
+
+- **A DSP button**: opens that channel's DSP editor (`AudioDspPanel`). The button stays lit while the chain is enabled. The editor only edits a copy and writes it back on OK.
+- **A PGM / AUX routing row**: six small buttons, `PGM` and `1`–`5`, one per `mixerMask` bit. The pressed bits decide which buses the input feeds; any combination is allowed, including "AUX 2 only, not PGM".
+- **The AUX send rack**: five fixed columns to the right of the master strip, each with a send level, a mute and its own peak meter. The label states "post-fader, pre master fader".
+
+The panel footer reads: the programme mix sums every audible input and records it with the video, and AUX 1–5 carry the inputs routed to them post-fader and pre master fader.
 
 Data flow: `AudioService` keeps gain / mute / solo per input channel and `MixerPanel` only emits `gainChanged` / `muteChanged` / `soloChanged` / `masterGainChanged` / `masterMuteChanged`; `MainWindow` writes gain and mute back to `InputDescriptor` (persisted with the project) and calls the service, while solo exists only as a monitoring state. Master gain and mute go to `AppSettings`. While anything is soloed the non-soloed strips dim (`channelStrip[dimmed="true"]`) and the header shows a `SOLO n` pill.
 
@@ -110,10 +116,14 @@ Real levels come from `AudioEngine::masterLevelDb()` and `channelLevels()`, upda
 | Output / I / SRT | Display mode (landscape / portrait), canvas presets, width × height, frame rate, aspect ratio, output size, RTMP / SRT server and stream key |
 | Options | Input defaults (alpha / interlaced / add to scene / send to preview) plus notes on PlayList and MultiCorder |
 | Performance / Decoders | Preview and thumbnail frame rates; ffmpeg hardware acceleration (auto / software / D3D11VA / CUDA / DXVA2 / QSV), ffmpeg path and NDI runtime status |
+| PTZ | VISCA-over-IP camera address and port, current status, "Open PTZ Controls…"; the preset note (Shift-click stores, click recalls) |
+| Data Sources | The named-value list and an "Edit Data Sources…" entry; notes on `{{name}}` binding and on a failed fetch keeping the last value and flagging it stale |
+| Audio DSP | The chain order and the behaviour of each stage, gate and compressor notes, the six-bus rules and the recording-source bus selector |
 | Audio output | Meter input device, monitoring output device, monitoring switch and level; the PROGRAMME BUS card: master gain, master mute, whether the mix goes into recordings and streams |
 | Web controller / Tally | HTTP port, LAN, token and remote URL; UDP / TCP / serial tally, baud rate and a test message |
 | Activators / Scripting / Alerts | Rule table; JavaScript editor, run and example; alert text, duration, layer (1–4), colour and a test |
 | Recording | Recording directory, container (MP4 / MKV), bitrate and fragmented MP4 (the last two under advanced settings) |
+| Stream Targets | The destination list and an "Edit Stream Targets…" entry; the protocol × codec matrix and the encoder-downgrade note |
 | External output | Target display, always on top, hide cursor |
 | Audio | Input device, sample format, monitoring notes and current limits |
 | Shortcuts | Editable action table, find by key, restore defaults; duplicate bindings are detected before `OK` |
@@ -318,22 +328,79 @@ The 0.8 goal was not another placeholder layer but to connect every entry 0.7 ha
 - `mixvera_new_services_tests` covers the AppSettings JSON round-trip and boundary clamping, the ReplayBuffer frame-rate limit / eviction / decoding, the web controller's auth / state / commands / form bodies, tally UDP messages and reconnect resend, script host calls and errors, alert layer painting, and the 16 settings pages plus the AppSettings control round-trip.
 - The Input Select regression walks all 21 categories, asserting that every one is available, that the descriptor kinds match the list metadata, and that stream and browser URLs land in the parameters.
 
+## 0.9.1 increment: DSP, Stinger, PTZ, telestrator, data sources and multi-target streaming
+
+The rule has not changed: **the interface only shows data that really exists**, so every new control in this release has a real backend and anything that does not work is written down as explicitly out of scope.
+
+### Audio: six buses and a processing chain
+
+- **Why six buses**: `AudioChannelState::mixerMask` already existed with six bits and nothing consumed it. 0.9.1 defines bit 0 as PGM and bits 1–5 as AUX 1–5, adding no storage: an older project simply reads as "everything to PGM".
+- **Why the chain sits on the input**: per-bus processing needs a full state and UI per bus, while what operators actually adjust is "this microphone is dull / too hot". Implemented once on the input, both AUX and PGM benefit.
+- **Why 20 ms blocks**: it reuses the 0.9 tick. Parameters take effect per block and the fader ramps linearly across a block, so there is no zipper noise and the DSP does not have to move to an audio thread. Gate and compressor envelopes stay per sample, so attack and release times are real.
+- **Why no look-ahead**: look-ahead introduces fixed delay, and the mix would no longer line up with the picture. The limiter is a zero-latency feedback design instead; in theory it can overshoot for one sample, and −0.5 dBFS of headroom covers that. The settings page says so rather than hiding it.
+- **Why pre- and post-fader metering**: pre-fader shows how hot the source is, post-fader how hot the send is, and gain reduction is a third, separate question. They are three different things to watch while mixing.
+
+### Transition: Stinger
+
+- The cut point is **milliseconds into the clip**, not a percentage: an editor knows "frame 12 is fully black", not "38 %".
+- Timing reuses `TransitionService`'s single `position`; `release()` decides completion from the slot's cut point, so it cannot fight the 0.5 threshold and no second timer is needed.
+- The decoder is separate on purpose: both existing paths drop alpha (one reads into `RGB32`, the other fixes `bgra`), so reusing them would mean no transparent area at all. The new decoder asks ffmpeg for `rgba` and falls back to keying a black background, which covers RGB-only exports.
+- Clip audio is muted by default: a live stinger usually comes with its own effect, and mixing it into the programme bus means muting it again.
+
+### PTZ: VISCA over IP only
+
+- UDP 52381 only: it is the one protocol widely available on both consumer and professional cameras without a vendor SDK. ONVIF needs SOAP plus WS-Discovery and serial VISCA needs RS-232 hardware; both are listed as out of scope.
+- One command in flight at a time: a camera that is sent faster than it answers drops commands, so the queue paces itself on the reply rather than on a timer.
+- Presets live in the project, not in the camera: the project follows the show, and presets stay meaningful when a camera of the same model is swapped in.
+
+### Telestrator
+
+- Strokes store **normalised programme coordinates**: switching the canvas from 1920×1080 to 1080×1920, resizing the window or swapping PGM / PVW leaves a stroke on the same part of the picture.
+- Drawn above the overlays: it annotates the final picture rather than being part of the programme content.
+- **Kept out of MultiCorder**: multi-path recording exists to give each input a clean frame, and annotations should not contaminate the material. The symmetric item is listed as out of scope.
+- The mouse mapping rejects the letterbox bars: a monitor letterboxes by design, and a click on the bar must not leave a mark in the corner of the frame.
+
+### Data sources
+
+- The **existing `titleText:` key plus `{{name}}`** is used instead of introducing `DataFlags`: the binding mechanism already exists, and a second one would only leave two systems side by side.
+- One tick checks every source instead of one timer per source: a scoreboard can have a dozen sources, and a dozen timers buy nothing.
+- A failure keeps the last value and flags it stale: on air a frozen number beats a line of error text.
+- The 250 ms floor exists because polling your own HTTP service four or more times a second is self-inflicted denial of service, not a feature.
+
+### Encoding and multi-target streaming
+
+- Probing and initialisation are separate: `ffmpeg -encoders` listing NVENC does not mean the driver on this machine can open it. The flow is probe → attempt → verify the first packet → downgrade, and the reason for a downgrade must be visible in the interface.
+- One worker thread and one bounded queue per target: 0.8's silent `bytesToWrite()` skip produced per-target A/V drift once there was more than one target; back pressure plus a drop counter turns that into a visible metric.
+- The protocol × codec matrix is enforced in the dialog: HEVC over plain RTMP is greyed out rather than failing after the user has gone live.
+
+### Title Effect and region keying
+
+- `QGraphicsEffect` does nothing on the `QPainter → QImage` path, hence the hand-written separable convolution. Premultiplied alpha has to be divided out before the passes and multiplied back afterwards, otherwise edges darken — the easiest thing to get wrong in this release, and there is a dedicated test case for it.
+- The three performance guards (bounding box, downsampling, static cache) are the difference between "available" and "safe to use": a static title is computed once for a whole show.
+- All three region-keying parameters start with `chroma`, so they automatically land in `providerParams()`'s strip list and dragging them never rebuilds a capture device — a rule set in 0.6 that every new parameter has to follow.
+
+### Tests
+
+- Ten new targets, one per area, so a failure names the area; `mixvera_new_services_tests` now asserts the 20 settings pages in their fixed order.
+
 ## Boundaries
 
 - NDI inputs require NDI 5/6 Runtime to be installed; Mixvera does not bundle or download it and only shows a placeholder without it. DeckLink / AJA / Magewell still need vendor SDKs and hardware.
 - Browser, video call and Zoom inputs are Edge app-window captures and the window must stay visible; minimising, closing or fully covering it can stop the updates.
 - PowerPoint input requires desktop PowerPoint; the export is asynchronous, so a deck change waits for the first PNG pass.
-- MultiCorder encodes each path separately and CPU / disk use grow linearly with the number of checked inputs; recordings still carry no audio of their own.
+- MultiCorder encodes each path separately, CPU / disk use grow linearly with the number of checked inputs, and recordings never carry annotations. Instant Replay is fixed at 10 fps, 30 seconds and 960×540, without multi-channel or a marker timeline.
 - The web controller is plain HTTP without TLS; with LAN enabled you must set a token or listen on localhost only. Tally is a newline text protocol without MIDI / GPI hardware support.
-- Monitoring plays the programme mix to the chosen output device; there is no DSP, per-channel EQ / compression / limiting, aux routing or echo cancellation.
-- The mixer has one bus: solo is a monitoring state, and the master fader, mute and gain all apply to the single programme mix.
+- Mixing has no look-ahead limiting, true peak or EBU R128 loudness; there are no buses beyond A–F and no per-bus EQ or compression. Pre-fader AUX sends and a separately processed monitor mix are not implemented.
 - No separate bitmap icons are provided for high DPI; Qt scales the SVG icons.
 - The monitor stays near-black in the Daylight theme on purpose: the program picture should not shift because the interface got brighter.
-- Overlays support full screen and picture-in-picture, geometry, opacity, pan / zoom / rotate, borders and auto-hide; Stinger video overlays, per-layer effect animation and drag editing are not implemented. For complex layouts, put the content in a scene and use that as the overlay input.
+- Overlays support full screen and picture-in-picture, geometry, opacity, pan / zoom / rotate, borders and auto-hide; Stinger is a transition rather than an overlay, and per-layer effect animation and drag editing are still not implemented. For complex layouts, put the content in a scene and use that as the overlay input.
 - Input effects run per pixel on the UI thread; at 1080p30 with crop, colour and sharpen all on, CPU use rises noticeably. Neutral parameters return early, but 4K or several inputs with effects can still drop frames.
 - Countdowns use the real clock (`countdownEnd` timestamp), and pause / resume converts the remaining milliseconds; a title package countdown field uses the format segment after `|`.
-- Keying is a full-frame chroma key without region masks, mask shapes or AI keying; with difficult lighting the similarity / smoothness / spill parameters are adjusted by hand.
-- Title packages are read-only: the common subset of the package document is supported (elements, brushes, Storyboard, Ticker, clock, QR) but `Effect` (blur / shadow), `DataFlags` data binding, `.pag` / `.vzae` effect titles, `.mov` alpha animations and online titles are not rendered, and Mixvera never writes back to `.gtzip`.
+- Keying covers the whole frame, a rectangle or a polygon, but there is no AI keying; with difficult lighting the similarity / smoothness / spill parameters are adjusted by hand.
+- Title packages are read-only: the common subset of the package document is supported (elements, brushes, Storyboard, Ticker, clock, QR) plus the `Effect` subtree (blur / shadow / glow / skew / flip), but not the full `Layer.Composition` / `Storyboard.Animations` engine or `DataFlags` binding, and `.pag` / `.vzae` effect titles, `.mov` alpha animations and online titles are not read either. Mixvera never writes back to `.gtzip`.
+- PTZ is VISCA over IP (UDP 52381) only: no ONVIF, vendor SDK or serial VISCA.
+- Annotations stay out of MultiCorder; a per-target "include annotations" switch is left for a later version.
+- HEVC works over SRT / UDP / RTP, and over RTMP only with enhanced RTMP enabled (best effort).
 - Package text is laid out with Qt font metrics; when a template's font is missing the system font chain is used and wrapping and kerning may differ slightly.
 - Portrait only changes the canvas orientation; the workspace is still two landscape monitors and there is no interface layout mode.
 - No third-party QSS text, icons, fonts, language-pack strings, window coordinates or title templates are copied.

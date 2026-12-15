@@ -1,8 +1,12 @@
 #include "mixvera/ui/media/recorder.hpp"
 
+#include "mixvera/ui/media/encoder_probe.hpp"
+#include "mixvera/ui/media/stream_output.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -34,28 +38,6 @@ QString findFfmpeg()
 }
 
 namespace {
-
-QString encoderArgument()
-{
-    static QString cached;
-    if (!cached.isEmpty()) {
-        return cached;
-    }
-    cached = "mpeg4";
-    const QString ffmpeg = findFfmpeg();
-    if (ffmpeg.isEmpty()) {
-        return cached;
-    }
-    QProcess probe;
-    probe.start(ffmpeg, {"-hide_banner", "-encoders"});
-    if (probe.waitForFinished(4000)) {
-        const QString output = QString::fromUtf8(probe.readAllStandardOutput());
-        if (output.contains("libx264")) {
-            cached = "libx264";
-        }
-    }
-    return cached;
-}
 
 /// Second input carrying the programme audio mix. stdin is already the raw
 /// video pipe, so the mix arrives over a loopback TCP connection instead.
@@ -156,7 +138,12 @@ bool Recorder::startRecording(const QString& path, QSize size, int fps,
     size_ = size;
     fps_ = std::clamp(fps, 1, 120);
 
+    // Recording is a file, never a live feed, so it keeps the safest encoder
+    // the machine can actually run. A hardware encoder that dies mid-recording
+    // would leave a truncated file behind.
     const int bitrate = std::clamp(options.bitrateKbps, 500, 100000);
+    const QString encoder = EncoderProbe::instance()->candidates("h264").value(0,
+        QStringLiteral("libx264"));
     QStringList arguments = {
         "-hide_banner",
         "-loglevel", "error",
@@ -167,13 +154,7 @@ bool Recorder::startRecording(const QString& path, QSize size, int fps,
         "-i", "pipe:0",
     };
     arguments << audioInputArguments(options);
-    arguments << "-c:v" << encoderArgument()
-              << "-preset" << "veryfast"
-              << "-b:v" << QString("%1k").arg(bitrate)
-              << "-maxrate" << QString("%1k").arg(bitrate)
-              << "-bufsize" << QString("%1k").arg(bitrate * 2)
-              << "-g" << QString::number(std::max(1, fps_ * 2))
-              << "-pix_fmt" << "yuv420p";
+    arguments << videoEncoderArguments(encoder, bitrate, fps_);
     if (options.container.compare("mkv", Qt::CaseInsensitive) == 0) {
         arguments << "-f" << "matroska";
     } else {
@@ -199,19 +180,39 @@ void Recorder::stopRecording()
     shutdown(recordProcess_);
 }
 
-bool Recorder::startStreaming(const QString& url, QSize size, int fps, QString* error)
+void Recorder::setStreamTargets(const std::vector<mixvera::core::ProjectStreamTarget>& targets)
 {
-    return startStreaming(url, size, fps, RecordingOptions{}, error);
+    if (streaming()) {
+        return;
+    }
+    streams_.clear();
+    for (int i = 0; i < static_cast<int>(targets.size()); ++i) {
+        auto output = std::make_unique<StreamOutput>(i, this);
+        output->configure(targets[static_cast<size_t>(i)]);
+        connect(output.get(), &StreamOutput::message, this, &Recorder::streamMessage);
+        connect(output.get(), &StreamOutput::changed, this, &Recorder::streamHealthChanged);
+        streams_.push_back(std::move(output));
+    }
 }
 
-bool Recorder::startStreaming(const QString& url, QSize size, int fps,
-    const RecordingOptions& options, QString* error)
+std::vector<mixvera::core::ProjectStreamTarget> Recorder::streamTargets() const
+{
+    std::vector<mixvera::core::ProjectStreamTarget> targets;
+    targets.reserve(streams_.size());
+    for (const auto& output : streams_) {
+        targets.push_back(output->target());
+    }
+    return targets;
+}
+
+bool Recorder::startStreaming(QSize size, int fps, const AudioFeedResolver& resolveAudio,
+    QString* error)
 {
     if (streaming()) {
         return true;
     }
-    if (url.isEmpty()) {
-        lastError_ = tr("No stream URL configured");
+    if (streams_.empty()) {
+        lastError_ = tr("No stream target is configured");
         if (error) {
             *error = lastError_;
         }
@@ -221,44 +222,90 @@ bool Recorder::startStreaming(const QString& url, QSize size, int fps,
     size_ = size;
     fps_ = std::clamp(fps, 1, 120);
 
-    QStringList arguments = {
-        "-hide_banner",
-        "-loglevel", "error",
-        "-f", "rawvideo",
-        "-pix_fmt", "bgra",
-        "-s", QString("%1x%2").arg(size_.width()).arg(size_.height()),
-        "-r", QString::number(fps_),
-        "-i", "pipe:0",
-    };
-    arguments << audioInputArguments(options);
-    arguments << "-c:v" << "libx264"
-              << "-preset" << "veryfast"
-              << "-tune" << "zerolatency"
-              << "-b:v" << "4500k"
-              << "-maxrate" << "4500k"
-              << "-bufsize" << "9000k"
-              << "-pix_fmt" << "yuv420p";
-    if (url.startsWith("srt://", Qt::CaseInsensitive)
-        || url.startsWith("udp://", Qt::CaseInsensitive)
-        || url.startsWith("rist://", Qt::CaseInsensitive)) {
-        arguments << "-f" << "mpegts";
-    } else if (url.startsWith("rtsp://", Qt::CaseInsensitive)) {
-        arguments << "-f" << "rtsp" << "-rtsp_transport" << "tcp";
-    } else {
-        arguments << "-f" << "flv";
-    }
-    arguments << url;
+    EncoderProbe::instance()->start();
 
-    if (!launch(streamProcess_, arguments, tr("Streaming"), error)) {
+    QStringList failures;
+    int started = 0;
+    for (const auto& output : streams_) {
+        const quint16 port = resolveAudio ? resolveAudio(output->target().audioBus) : 0;
+        QString targetError;
+        if (output->start(size_, fps_, port, &targetError)) {
+            ++started;
+        } else {
+            failures.append(tr("%1: %2").arg(output->name(), targetError));
+        }
+    }
+
+    if (started == 0) {
+        lastError_ = failures.join(QLatin1Char('\n'));
+        if (error) {
+            *error = lastError_;
+        }
+        stopStreaming();
         return false;
     }
+
+    if (!failures.isEmpty()) {
+        // Some targets are live; the rest are named so the operator can fix
+        // them without losing the working ones.
+        emit streamMessage(failures.join(QLatin1Char('\n')));
+    }
+
     streamClock_.restart();
+    emit streamHealthChanged();
     return true;
 }
 
 void Recorder::stopStreaming()
 {
-    shutdown(streamProcess_);
+    for (const auto& output : streams_) {
+        output->stop();
+    }
+    streamClock_.invalidate();
+    emit streamHealthChanged();
+}
+
+bool Recorder::streaming() const
+{
+    for (const auto& output : streams_) {
+        if (output->running()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+StreamHealth Recorder::streamHealth(int index) const
+{
+    if (index < 0 || index >= static_cast<int>(streams_.size())) {
+        return StreamHealth{};
+    }
+    return streams_[static_cast<size_t>(index)]->health();
+}
+
+QStringList Recorder::streamStatus() const
+{
+    QStringList lines;
+    for (const auto& output : streams_) {
+        const StreamHealth health = output->health();
+        QString line = output->name();
+        if (!health.running) {
+            line += QStringLiteral(": ") + (health.error.isEmpty() ? tr("stopped") : health.error);
+        } else {
+            line += QStringLiteral(": %1 %2 fps %3 kbps")
+                        .arg(health.encoder.isEmpty() ? tr("starting") : health.encoder,
+                            QString::number(health.writtenFps, 'f', 1),
+                            QString::number(health.bitrateKbps));
+            if (health.droppedFrames > 0) {
+                line += QStringLiteral(", %1 dropped").arg(health.droppedFrames);
+            }
+            if (health.reconnects > 0) {
+                line += QStringLiteral(", %1 reconnects").arg(health.reconnects);
+            }
+        }
+        lines.append(line);
+    }
+    return lines;
 }
 
 void Recorder::writeFrame(QProcess* process, const QImage& canvas)
@@ -295,7 +342,43 @@ void Recorder::submit(const QImage& canvas)
         return;
     }
     writeFrame(recordProcess_, canvas);
-    writeFrame(streamProcess_, canvas);
+
+    if (streams_.empty()) {
+        return;
+    }
+
+    // Every target may run at a different size, so each one gets its own
+    // converted buffer. Only targets that are actually running pay for it.
+    QHash<QSize, QByteArray> converted;
+    for (const auto& output : streams_) {
+        if (!output->running()) {
+            continue;
+        }
+        const QSize target = output->size();
+        if (!converted.contains(target)) {
+            QImage frame = canvas;
+            if (frame.size() != target) {
+                frame = frame.scaled(target, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            }
+            if (frame.format() != QImage::Format_ARGB32) {
+                frame = frame.convertToFormat(QImage::Format_ARGB32);
+            }
+            const int lineBytes = target.width() * 4;
+            QByteArray buffer;
+            buffer.reserve(lineBytes * target.height());
+            if (frame.bytesPerLine() == lineBytes) {
+                buffer.append(reinterpret_cast<const char*>(frame.constBits()),
+                    lineBytes * target.height());
+            } else {
+                for (int row = 0; row < target.height(); ++row) {
+                    buffer.append(reinterpret_cast<const char*>(frame.constScanLine(row)),
+                        lineBytes);
+                }
+            }
+            converted.insert(target, buffer);
+        }
+        output->submit(converted.value(target));
+    }
 }
 
 void Recorder::shutdown(QProcess*& process)
@@ -325,7 +408,7 @@ qint64 Recorder::recordingMillis() const
 
 qint64 Recorder::streamingMillis() const
 {
-    return streaming() ? streamClock_.elapsed() : 0;
+    return streaming() && streamClock_.isValid() ? streamClock_.elapsed() : 0;
 }
 
 } // namespace mixvera::ui

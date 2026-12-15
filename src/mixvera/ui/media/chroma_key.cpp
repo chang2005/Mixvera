@@ -58,6 +58,7 @@ ChromaKeySettings chromaKeySettings(const core::InputDescriptor& input)
     settings.similarity = intParam(input, "chromaSimilarity", 35);
     settings.smoothness = intParam(input, "chromaSmoothness", 18);
     settings.spill = intParam(input, "chromaSpill", 60);
+    settings.region = chromaRegion(input);
     return settings;
 }
 
@@ -124,9 +125,40 @@ QImage applyChromaKey(const QImage& frame, const ChromaKeySettings& settings)
     const bool blueKey = settings.color.blue() > settings.color.red() + 60
         && settings.color.blue() > settings.color.green() + 60;
 
-    for (int y = 0; y < image.height(); ++y) {
+    // A rectangle shrinks the pixel loop; a polygon is rasterised once into a
+    // 1-bit mask and then only read. Either way, pixels outside the region are
+    // left byte-for-byte untouched.
+    QRect bounds(0, 0, image.width(), image.height());
+    QImage mask;
+    if (settings.region.mode == ChromaRegionMode::Rect) {
+        bounds = QRectF(settings.region.rect.x() * image.width(),
+            settings.region.rect.y() * image.height(),
+            settings.region.rect.width() * image.width(),
+            settings.region.rect.height() * image.height())
+                     .toAlignedRect()
+                     .intersected(bounds);
+    } else if (settings.region.mode == ChromaRegionMode::Polygon) {
+        ChromaRegionMask regionMask;
+        mask = regionMask.maskFor(settings.region, image.size());
+    }
+    if (bounds.isEmpty()) {
+        return image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    }
+    const bool hasMask = !mask.isNull();
+
+    // Format_Mono packs eight pixels per byte, MSB first, and each scanline is
+    // padded to a 32-bit boundary. scanLine() already points at the row start,
+    // so indexing it by x >> 3 is stride-safe.
+    for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
         auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
-        for (int x = 0; x < image.width(); ++x) {
+        const auto* maskRow = hasMask
+            ? mask.constScanLine(y)
+            : nullptr;
+        for (int x = bounds.left(); x <= bounds.right(); ++x) {
+            if (maskRow != nullptr
+                && (maskRow[x >> 3] & (0x80 >> (x & 7))) == 0) {
+                continue;
+            }
             const QRgb pixel = row[x];
             const int sourceAlpha = qAlpha(pixel);
             if (sourceAlpha == 0) {

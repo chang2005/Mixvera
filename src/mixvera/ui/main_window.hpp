@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QMainWindow>
 #include <QPoint>
+#include <QPointF>
 #include <QSize>
 #include <QStringList>
 
@@ -17,6 +18,7 @@
 
 class QAction;
 class QImage;
+class QPushButton;
 class QLabel;
 class QMenu;
 class QPushButton;
@@ -106,6 +108,11 @@ private:
     void tick();
     void onCut();
     void onAuto();
+    void onPtz();
+    void setTelestratorActive(bool active);
+    void onStrokeStarted(QPointF point);
+    void onStrokeMoved(QPointF point);
+    void onStrokeEnded();
     void onTbarMoved(float position);
     void onTbarReleased();
     void onFtbToggled(bool engaged);

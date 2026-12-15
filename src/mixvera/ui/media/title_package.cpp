@@ -1,6 +1,7 @@
 #include "mixvera/ui/media/title_package.hpp"
 
 #include "mixvera/ui/media/qr_encoder.hpp"
+#include "mixvera/ui/media/title_effects.hpp"
 
 #include <QDateTime>
 #include <QDir>
@@ -276,6 +277,11 @@ struct NodeData {
     QString tickerDirection;
     qreal tickerSpeed = 4.0;
     QString qrText;
+
+    /// Parsed from `<Tag>.Effects`; rendered around the element's own artwork.
+    QVector<TitleEffect> effects;
+    /// Element-name override key (`titleEffects:<name>`), applied after parsing.
+    QVector<TitleEffect> effectOverride;
 };
 
 struct StoryboardData {
@@ -533,6 +539,20 @@ BrushData brushFrom(const XmlElement* element)
     return brush;
 }
 
+/// `<Element>.Effects` wraps one or more `<Effect …/>` children. Anything else
+/// inside it is authoring metadata and is ignored.
+QVector<TitleEffect> effectsFrom(const XmlElement& element)
+{
+    QVector<TitleEffect> effects;
+    for (const auto& child : element.children) {
+        if (child->name != QLatin1String("Effect")) {
+            continue;
+        }
+        effects.append(titleEffectFromAttributes(child->attributes));
+    }
+    return effects;
+}
+
 NodeData nodeFrom(const XmlElement& element)
 {
     NodeData node;
@@ -629,6 +649,8 @@ NodeData nodeFrom(const XmlElement& element)
             }
         } else if (child.name == QLatin1String("Ticker.Template")) {
             node.tickerText = tickerTemplateText(child);
+        } else if (child.name.endsWith(QLatin1String(".Effects"))) {
+            node.effects = effectsFrom(child);
         }
     }
     return node;
@@ -1235,9 +1257,15 @@ struct RenderContext {
     const QHash<QString, QColor>& colourOverrides;
     const QHash<QString, QImage>& imageOverrides;
     const QHash<QString, qint64>& countdownMilliseconds;
+    const QHash<QString, QString>& effectOverrides;
     const QVector<AnimationData>& animations;
     qreal animationSeconds;
     qreal tickerSeconds;
+    /// Canvas-to-design ratio, so effect radii scale with the tile size.
+    qreal deviceScale = 1.0;
+    /// Shared across frames of one package: a static title rasterises its
+    /// effects once and reuses the result for the rest of the show.
+    QHash<QString, QImage>* effectCache = nullptr;
 };
 
 void drawNode(QPainter& painter, const NodeData& node, const RenderContext& context);
@@ -1454,6 +1482,104 @@ void drawQrNode(QPainter& painter, const NodeData& node, const RenderContext& co
     }
 }
 
+/// Paints the leaf's own artwork (text, image, shape, ticker, QR) at its local
+/// origin. Effects wrap this rather than living inside it, so applying an
+/// effect never re-enters the effect path.
+void drawLeafArtwork(QPainter& painter, const NodeData& node, const QRectF& rect,
+    const RenderContext& context)
+{
+    if (node.tag == QLatin1String("TextBlock")) {
+        drawTextNode(painter, node, context);
+    } else if (node.tag == QLatin1String("Ticker")) {
+        drawTickerNode(painter, node, context);
+    } else if (node.tag == QLatin1String("QRCode")) {
+        drawQrNode(painter, node, context);
+    } else if (node.tag == QLatin1String("Image")) {
+        QImage image = context.imageOverrides.value(node.name);
+        if (image.isNull()) {
+            image = context.model.images.value(node.imageSource);
+        }
+        paintImage(painter, rect, image, node.imageStretch);
+        if (node.strokeThickness > 0) {
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(QPen(effectiveColour(node, node.stroke, context.colourOverrides,
+                                   Qt::black),
+                node.strokeThickness));
+            painter.drawRect(rect);
+        }
+    } else if (node.tag == QLatin1String("Rectangle") || node.tag == QLatin1String("Ellipse")
+        || node.tag == QLatin1String("Triangle")
+        || node.tag == QLatin1String("RightTriangle")) {
+        QPainterPath path;
+        if (node.tag == QLatin1String("Rectangle")) {
+            if (node.radius > 0) {
+                path.addRoundedRect(rect, node.radius, node.radius);
+            } else {
+                path.addRect(rect);
+            }
+        } else if (node.tag == QLatin1String("Ellipse")) {
+            path.addEllipse(rect);
+        } else if (node.tag == QLatin1String("Triangle")) {
+            path.moveTo(rect.center().x(), rect.top());
+            path.lineTo(rect.right(), rect.bottom());
+            path.lineTo(rect.left(), rect.bottom());
+            path.closeSubpath();
+        } else {
+            path.moveTo(rect.left(), rect.top());
+            path.lineTo(rect.left(), rect.bottom());
+            path.lineTo(rect.right(), rect.bottom());
+            path.closeSubpath();
+        }
+        const QBrush fill = makeBrush(node, node.fill, rect, context.colourOverrides,
+            context.model);
+        painter.setBrush(fill);
+        if (node.strokeThickness > 0 && node.stroke.kind != BrushData::Transparent) {
+            painter.setPen(QPen(effectiveColour(node, node.stroke, context.colourOverrides,
+                                   Qt::black),
+                node.strokeThickness));
+        } else {
+            painter.setPen(Qt::NoPen);
+        }
+        painter.drawPath(path);
+    }
+}
+
+/// Everything the cached effect bitmap depends on. Text, colour and image
+/// overrides change the artwork, so they are part of the key; the animation
+/// clock is not, because animations transform the drawn result rather than
+/// changing it.
+QString effectCacheKey(const NodeData& node, const QVector<TitleEffect>& effects,
+    const QRectF& rect, const RenderContext& context)
+{
+    QString key = node.name + QLatin1Char('\x1f') + node.tag + QLatin1Char('\x1f')
+        + titleEffectSignature(effects) + QLatin1Char('\x1f')
+        + QStringLiteral("%1x%2@%3").arg(rect.width(), 0, 'g', 8)
+              .arg(rect.height(), 0, 'g', 8)
+              .arg(context.deviceScale, 0, 'g', 6);
+    if (context.textOverrides.contains(node.name)) {
+        key += QLatin1Char('\x1f') + context.textOverrides.value(node.name);
+    }
+    if (context.colourOverrides.contains(node.name)) {
+        key += QLatin1Char('\x1f') + context.colourOverrides.value(node.name).name(QColor::HexArgb);
+    }
+    if (context.imageOverrides.contains(node.name)) {
+        // The resolved image is what gets drawn; its cache key identifies the
+        // pixels without hashing megabytes of bitmap.
+        key += QLatin1Char('\x1f')
+            + QString::number(context.imageOverrides.value(node.name).cacheKey());
+    }
+    if (node.tag == QLatin1String("Ticker")) {
+        // A ticker's content scrolls every frame; caching it would freeze the
+        // headline, so the seconds value keeps each frame distinct.
+        key += QLatin1Char('\x1f') + QString::number(context.tickerSeconds, 'g', 6);
+    }
+    if (context.countdownMilliseconds.contains(node.name)) {
+        key += QLatin1Char('\x1f')
+            + QString::number(context.countdownMilliseconds.value(node.name));
+    }
+    return key;
+}
+
 void drawNode(QPainter& painter, const NodeData& node, const RenderContext& context)
 {
     if (!node.visible) {
@@ -1513,60 +1639,60 @@ void drawNode(QPainter& painter, const NodeData& node, const RenderContext& cont
         return;
     }
 
-    if (node.tag == QLatin1String("TextBlock")) {
-        drawTextNode(painter, node, context);
-    } else if (node.tag == QLatin1String("Ticker")) {
-        drawTickerNode(painter, node, context);
-    } else if (node.tag == QLatin1String("QRCode")) {
-        drawQrNode(painter, node, context);
-    } else if (node.tag == QLatin1String("Image")) {
-        QImage image = context.imageOverrides.value(node.name);
-        if (image.isNull()) {
-            image = context.model.images.value(node.imageSource);
-        }
-        paintImage(painter, rect, image, node.imageStretch);
-        if (node.strokeThickness > 0) {
-            painter.setBrush(Qt::NoBrush);
-            painter.setPen(QPen(effectiveColour(node, node.stroke, context.colourOverrides,
-                                   Qt::black),
-                node.strokeThickness));
-            painter.drawRect(rect);
-        }
-    } else if (node.tag == QLatin1String("Rectangle") || node.tag == QLatin1String("Ellipse")
-        || node.tag == QLatin1String("Triangle")
-        || node.tag == QLatin1String("RightTriangle")) {
-        QPainterPath path;
-        if (node.tag == QLatin1String("Rectangle")) {
-            if (node.radius > 0) {
-                path.addRoundedRect(rect, node.radius, node.radius);
-            } else {
-                path.addRect(rect);
-            }
-        } else if (node.tag == QLatin1String("Ellipse")) {
-            path.addEllipse(rect);
-        } else if (node.tag == QLatin1String("Triangle")) {
-            path.moveTo(rect.center().x(), rect.top());
-            path.lineTo(rect.right(), rect.bottom());
-            path.lineTo(rect.left(), rect.bottom());
-            path.closeSubpath();
-        } else {
-            path.moveTo(rect.left(), rect.top());
-            path.lineTo(rect.left(), rect.bottom());
-            path.lineTo(rect.right(), rect.bottom());
-            path.closeSubpath();
-        }
-        const QBrush fill = makeBrush(node, node.fill, rect, context.colourOverrides,
-            context.model);
-        painter.setBrush(fill);
-        if (node.strokeThickness > 0 && node.stroke.kind != BrushData::Transparent) {
-            painter.setPen(QPen(effectiveColour(node, node.stroke, context.colourOverrides,
-                                   Qt::black),
-                node.strokeThickness));
-        } else {
-            painter.setPen(Qt::NoPen);
-        }
-        painter.drawPath(path);
+    QVector<TitleEffect> effects = node.effects;
+    const auto overrideIt = context.effectOverrides.constFind(node.name);
+    if (overrideIt != context.effectOverrides.constEnd()) {
+        effects = titleEffectsFromString(overrideIt.value());
     }
+    if (effects.isEmpty()) {
+        drawLeafArtwork(painter, node, rect, context);
+        painter.restore();
+        return;
+    }
+
+    // Effects need pixels, so the leaf is rendered into its own buffer first.
+    // The buffer covers the element plus the effect margin, which keeps the
+    // work proportional to the artwork instead of the whole canvas.
+    const qreal deviceScale = std::clamp(context.deviceScale, 0.05, 4.0);
+    const qreal marginDesign = std::ceil(titleEffectMargin(effects)) + 2.0;
+    QRectF local = rect;
+    if (local.isEmpty()) {
+        // A leaf with no explicit size still needs a box its shadow can spread
+        // from; one design unit keeps the buffer valid without inventing area.
+        local = QRectF(0, 0, std::max<qreal>(1.0, node.size.width()),
+            std::max<qreal>(1.0, node.size.height()));
+    }
+    const QRectF padded = local.adjusted(-marginDesign, -marginDesign, marginDesign,
+        marginDesign);
+    const QSize bufferSize(std::max(1, qRound(padded.width() * deviceScale)),
+        std::max(1, qRound(padded.height() * deviceScale)));
+    const QString cacheKey = context.effectCache
+        ? effectCacheKey(node, effects, local, context)
+        : QString();
+    QImage buffer;
+    if (context.effectCache) {
+        const auto cached = context.effectCache->constFind(cacheKey);
+        if (cached != context.effectCache->constEnd()) {
+            buffer = cached.value();
+        }
+    }
+    if (buffer.isNull()) {
+        buffer = QImage(bufferSize, QImage::Format_ARGB32_Premultiplied);
+        buffer.fill(Qt::transparent);
+        QPainter bufferPainter(&buffer);
+        bufferPainter.setRenderHint(QPainter::Antialiasing, true);
+        bufferPainter.setRenderHint(QPainter::TextAntialiasing, true);
+        bufferPainter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        bufferPainter.scale(deviceScale, deviceScale);
+        bufferPainter.translate(marginDesign, marginDesign);
+        drawLeafArtwork(bufferPainter, node, local, context);
+        bufferPainter.end();
+        buffer = applyTitleEffects(buffer, effects, deviceScale);
+        if (context.effectCache) {
+            context.effectCache->insert(cacheKey, buffer);
+        }
+    }
+    painter.drawImage(QRectF(padded.topLeft(), QSizeF(padded.size())), buffer);
     painter.restore();
 }
 
@@ -1598,7 +1724,7 @@ void collectElements(const NodeData& node, QVector<TitleElementInfo>& elements,
             }
         }
         if (!type.isEmpty()) {
-            elements.append({ node.name, type, value });
+            elements.append({ node.name, type, value, titleEffectsToString(node.effects) });
             seen.insert(node.name);
         }
     }
@@ -1615,6 +1741,9 @@ struct TitlePackage::Data {
     QString sourcePath;
     PackageModel model;
     mutable QHash<QString, QImage> overrideCache;
+    /// Effect results keyed by artwork + effect parameters. A static title in a
+    /// long show therefore convolves once, not once per frame.
+    mutable QHash<QString, QImage> effectCache;
 
     QImage imageForPath(const QString& path) const
     {
@@ -1750,7 +1879,7 @@ QImage TitlePackage::render(QSize canvas, const QHash<QString, QString>& textOve
     const QHash<QString, QColor>& colourOverrides,
     const QHash<QString, QString>& imageOverrides, double animationSeconds,
     double tickerSeconds, const QHash<QString, qint64>& countdownMilliseconds,
-    double dataChangeSeconds) const
+    double dataChangeSeconds, const QHash<QString, QString>& effectOverrides) const
 {
     QImage image(canvas, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
@@ -1787,11 +1916,19 @@ QImage TitlePackage::render(QSize canvas, const QHash<QString, QString>& textOve
     painter.scale(scale, scale);
     const bool dataChange = dataChangeSeconds >= 0.0;
     RenderContext context{ data_->model, textOverrides, colourOverrides, resolvedImages,
-        countdownMilliseconds,
+        countdownMilliseconds, effectOverrides,
         dataChange ? data_->model.storyboard.dataChangeIn : data_->model.storyboard.enter,
-        dataChange ? dataChangeSeconds : animationSeconds, tickerSeconds };
+        dataChange ? dataChangeSeconds : animationSeconds, tickerSeconds, scale,
+        &data_->effectCache };
     drawNode(painter, data_->model.root, context);
     painter.end();
+    // The cache is keyed by artwork and effect parameters, so a title whose
+    // text never changes keeps its effect bitmaps; one that changes text on
+    // every frame would grow it without bound, hence the cap.
+    constexpr int kMaxCachedEffects = 48;
+    while (data_->effectCache.size() > kMaxCachedEffects) {
+        data_->effectCache.erase(data_->effectCache.begin());
+    }
     return image;
 }
 

@@ -4,6 +4,7 @@
 
 #include <QFrame>
 
+class QComboBox;
 class QPushButton;
 class QSlider;
 class QSpinBox;
@@ -28,6 +29,11 @@ public:
     void setFtb(bool engaged);
     void setLiveTransitionName(const QString& name);
 
+    /// Shows the stinger clip and its cut point. The row only appears while
+    /// the Stinger transition is selected, so it never crowds the other types.
+    void setStinger(const core::StingerSlot& slot);
+    core::StingerSlot stinger() const { return stingerSlot_; }
+
 signals:
     void quickPlayRequested();
     void cutRequested();
@@ -37,10 +43,13 @@ signals:
     void positionChanged(float position);
     void positionReleased();
     void ftbToggled(bool engaged);
+    void stingerClipRequested();
+    void stingerChanged();
 
 private:
     QPushButton* typeButton(core::TransitionKind kind, const QString& text);
     void syncTypeButtons();
+    void syncStingerRow();
 
     QPushButton* fade_ = nullptr;
     QPushButton* wipe_ = nullptr;
@@ -48,6 +57,13 @@ private:
     QPushButton* zoom_ = nullptr;
     QPushButton* fly_ = nullptr;
     QPushButton* cube_ = nullptr;
+    QPushButton* stinger_ = nullptr;
+    QFrame* stingerRow_ = nullptr;
+    QLabel* stingerName_ = nullptr;
+    QSpinBox* stingerCut_ = nullptr;
+    QComboBox* stingerAudio_ = nullptr;
+    QPushButton* stingerPick_ = nullptr;
+    core::StingerSlot stingerSlot_;
     QPushButton* quickPlay_ = nullptr;
     QPushButton* cut_ = nullptr;
     QPushButton* auto_ = nullptr;
