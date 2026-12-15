@@ -1,5 +1,6 @@
 #include "mixvera/ui/media/recorder.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
@@ -8,6 +9,29 @@
 #include <algorithm>
 
 namespace mixvera::ui {
+
+QString findFfmpeg()
+{
+    static const QString resolved = [] {
+        const QString override = qEnvironmentVariable("MIXVERA_FFMPEG");
+        if (!override.isEmpty() && QFileInfo(override).isExecutable()) {
+            return override;
+        }
+        const QString appDir = QCoreApplication::applicationDirPath();
+        const QStringList local = {
+            appDir + "/ffmpeg.exe",
+            appDir + "/ffmpeg/bin/ffmpeg.exe",
+            appDir + "/bin/ffmpeg.exe",
+        };
+        for (const QString& candidate : local) {
+            if (QFileInfo(candidate).isExecutable()) {
+                return candidate;
+            }
+        }
+        return QStandardPaths::findExecutable("ffmpeg");
+    }();
+    return resolved;
+}
 
 namespace {
 
@@ -18,7 +42,7 @@ QString encoderArgument()
         return cached;
     }
     cached = "mpeg4";
-    const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+    const QString ffmpeg = findFfmpeg();
     if (ffmpeg.isEmpty()) {
         return cached;
     }
@@ -31,6 +55,24 @@ QString encoderArgument()
         }
     }
     return cached;
+}
+
+/// Second input carrying the programme audio mix. stdin is already the raw
+/// video pipe, so the mix arrives over a loopback TCP connection instead.
+QStringList audioInputArguments(const RecordingOptions& options)
+{
+    if (options.audioPort == 0) {
+        return {"-an"};
+    }
+    const int bitrate = std::clamp(options.audioBitrateKbps, 32, 512);
+    return {
+        "-f", "s16le",
+        "-ar", "48000",
+        "-ac", "2",
+        "-i", QString("tcp://127.0.0.1:%1").arg(options.audioPort),
+        "-c:a", options.audioCodec,
+        "-b:a", QString("%1k").arg(bitrate),
+    };
 }
 
 } // namespace
@@ -48,7 +90,7 @@ Recorder::~Recorder()
 
 QString Recorder::ffmpegPath()
 {
-    return QStandardPaths::findExecutable("ffmpeg");
+    return findFfmpeg();
 }
 
 bool Recorder::available()
@@ -61,7 +103,9 @@ bool Recorder::launch(QProcess*& process, const QStringList& arguments, const QS
 {
     const QString ffmpeg = ffmpegPath();
     if (ffmpeg.isEmpty()) {
-        lastError_ = tr("ffmpeg was not found on PATH");
+        lastError_ = tr(
+            "ffmpeg was not found. Put ffmpeg.exe beside Mixvera.exe, in "
+            "ffmpeg\\bin, or set MIXVERA_FFMPEG.");
         if (error) {
             *error = lastError_;
         }
@@ -121,15 +165,15 @@ bool Recorder::startRecording(const QString& path, QSize size, int fps,
         "-s", QString("%1x%2").arg(size_.width()).arg(size_.height()),
         "-r", QString::number(fps_),
         "-i", "pipe:0",
-        "-an",
-        "-c:v", encoderArgument(),
-        "-preset", "veryfast",
-        "-b:v", QString("%1k").arg(bitrate),
-        "-maxrate", QString("%1k").arg(bitrate),
-        "-bufsize", QString("%1k").arg(bitrate * 2),
-        "-g", QString::number(std::max(1, fps_ * 2)),
-        "-pix_fmt", "yuv420p",
     };
+    arguments << audioInputArguments(options);
+    arguments << "-c:v" << encoderArgument()
+              << "-preset" << "veryfast"
+              << "-b:v" << QString("%1k").arg(bitrate)
+              << "-maxrate" << QString("%1k").arg(bitrate)
+              << "-bufsize" << QString("%1k").arg(bitrate * 2)
+              << "-g" << QString::number(std::max(1, fps_ * 2))
+              << "-pix_fmt" << "yuv420p";
     if (options.container.compare("mkv", Qt::CaseInsensitive) == 0) {
         arguments << "-f" << "matroska";
     } else {
@@ -157,6 +201,12 @@ void Recorder::stopRecording()
 
 bool Recorder::startStreaming(const QString& url, QSize size, int fps, QString* error)
 {
+    return startStreaming(url, size, fps, RecordingOptions{}, error);
+}
+
+bool Recorder::startStreaming(const QString& url, QSize size, int fps,
+    const RecordingOptions& options, QString* error)
+{
     if (streaming()) {
         return true;
     }
@@ -179,15 +229,15 @@ bool Recorder::startStreaming(const QString& url, QSize size, int fps, QString* 
         "-s", QString("%1x%2").arg(size_.width()).arg(size_.height()),
         "-r", QString::number(fps_),
         "-i", "pipe:0",
-        "-an",
-        "-c:v", "libx264",
-        "-preset", "veryfast",
-        "-tune", "zerolatency",
-        "-b:v", "4500k",
-        "-maxrate", "4500k",
-        "-bufsize", "9000k",
-        "-pix_fmt", "yuv420p",
     };
+    arguments << audioInputArguments(options);
+    arguments << "-c:v" << "libx264"
+              << "-preset" << "veryfast"
+              << "-tune" << "zerolatency"
+              << "-b:v" << "4500k"
+              << "-maxrate" << "4500k"
+              << "-bufsize" << "9000k"
+              << "-pix_fmt" << "yuv420p";
     if (url.startsWith("srt://", Qt::CaseInsensitive)
         || url.startsWith("udp://", Qt::CaseInsensitive)
         || url.startsWith("rist://", Qt::CaseInsensitive)) {

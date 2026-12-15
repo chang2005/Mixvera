@@ -1,6 +1,8 @@
-# Mixvera 0.3 使用说明
+# Mixvera 使用说明
 
-这一版已经可以当真正的导播台用：接真实画面、编场景、切换、录制。双监视器导播工作区，完整支持简体中文。
+这一版已经可以当真正的导播台用：接真实画面、编场景、切换、混音、录制。双监视器导播工作区，完整支持简体中文。
+
+> English: [DEMO.en.md](DEMO.en.md)
 
 ![Mixvera 0.3 中文界面](demo/mixvera-0.3-zh.png)
 
@@ -80,9 +82,17 @@ PGM 监视器在转场过程中会显示混合画面与 `MIX xx%` 读数。
 
 点顶栏 **调音台** 打开右侧调音台：
 
-- 带音频的输入（屏幕 / 窗口 / 摄像头 / 视频 / 音频文件）会出现通道
-- 推子调节增益（-60…+12 dB），`M` 静音
-- 主输出电平表由系统默认录音设备驱动；没有设备时显示「无音频输入」
+- 带音频的输入（摄像头 / 视频 / 视频列表 / 视频延迟 / 音频文件）会出现通道条，每条约 74 px
+- 推子调节增益（-60…+12 dB，双击回 0 dB），`M` 静音，`S` 独奏（只保留独奏通道）
+- 每条通道条下方是实时峰值表；右侧 MASTER 条有主推子、`M` 与带 0 / -6 / -12 / -24 / -48 dB 刻度的主表
+- 所有可听通道按 48 kHz 立体声求和，这就是**节目混音总线**：它既送到监听输出，也随录制与推流写进文件
+
+在 **设置 → 音频输出** 里可以：
+
+- 选择监听的输出设备，并开关「在此输出上监听」（用耳机避免啸叫）
+- 调整主增益、主静音，以及「把混音写入录制与推流」开关
+
+音频来源说明：媒体文件 / 视频列表 / 视频延迟的解码 PCM 由 `QAudioBufferOutput` 取回，摄像头与音频输入用 `QAudioSource` 采集设备；两者都进入同一条总线，因此推子对它们同样有效。
 
 ## 6. 录制与推流
 
@@ -118,14 +128,17 @@ PGM 监视器在转场过程中会显示混合画面与 `MIX xx%` 读数。
 ## 8. 常见问题
 
 **启动后黑屏 / 录像没有画面**
-检查监视器是否显示「无信号」。摄像头与视频文件需要 Qt Multimedia 后端；若日志出现 `No QtMultimedia backends found`，说明 exe 同级缺少 `multimedia/` 插件目录，执行：
+检查监视器是否显示「无信号」。摄像头与视频文件需要 Qt Multimedia 后端；若日志出现 `No QtMultimedia backends found`，说明 exe 同级缺少 `multimedia/` 插件目录。用仓库里的打包脚本重新生成便携包：
 
 ```powershell
-D:\Qt\6.8.3\mingw_64\bin\windeployqt.exe --release --no-translations --compiler-runtime build\mingw\Mixvera.exe
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
+**拷到别的电脑报 DLL 缺失**
+先确认拷过去的是整个 `Mixvera-<version>-windows-x64` 文件夹，而不只是 `Mixvera.exe`——`platforms\`、`imageformats\`、`multimedia\` 等插件目录必须和 exe 在一起。从 0.9.0 起 exe 已静态链接 MinGW 运行时，不再依赖 `libgcc_s_seh-1.dll` / `libstdc++-6.dll`；`scripts/package.ps1` 还会写入 `qt.conf` 并在启动时把 `QT_PLUGIN_PATH` 指回程序目录，避免被别的 Qt 程序带偏。若启动时弹出「缺少 platforms\qwindows.dll」，说明文件被单独拷走了。
+
 **点录制报找不到 ffmpeg**
-把 ffmpeg 加入 `PATH`，或在 `设置` 里确认提示行显示了 ffmpeg 路径。仓库不内嵌 ffmpeg。
+把 `ffmpeg.exe` 放到 exe 旁边、`ffmpeg\bin\` 或 `bin\` 下，或设置环境变量 `MIXVERA_FFMPEG`，或加入 `PATH`——四者按顺序查找。打包时加 `-Ffmpeg <ffmpeg bin 目录>` 可以直接随包附带。仓库不内嵌 ffmpeg。
 
 **中文没有生效**
 确认 `translations/mixvera_zh_CN.qm` 已编译并随 exe 打包；用 `--lang zh_CN` 可绕过 `QSettings` 强制中文。若仍显示英文，检查 `.ts` 的 context 是否带 `mixvera::ui::` 前缀。

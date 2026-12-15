@@ -5,6 +5,7 @@
 #include <QFrame>
 #include <QString>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,8 @@ public:
     void setChannels(const std::vector<core::InputDescriptor>& inputs,
         const std::vector<core::AudioChannelState>& channels);
     void setMasterLevel(float levelDb);
+    /// Per input peak level in dBFS for the channel meters.
+    void setChannelLevels(const std::map<std::string, float>& levels);
     void setAudioDeviceStatus(const QString& text, bool active);
 
 protected:
@@ -36,6 +39,8 @@ signals:
     void gainChanged(const QString& inputId, float gainDb);
     void muteChanged(const QString& inputId, bool muted);
     void soloChanged(const QString& inputId, bool solo);
+    void masterGainChanged(int gainDb);
+    void masterMuteChanged(bool muted);
 
 private:
     void rebuildChannels();
@@ -49,6 +54,7 @@ private:
     std::vector<core::AudioChannelState> channels_;
     QWidget* masterMeter_ = nullptr;
     QLabel* masterDb_ = nullptr;
+    std::map<std::string, QWidget*> channelMeters_;
 };
 
 } // namespace mixvera::ui

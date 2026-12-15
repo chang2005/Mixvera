@@ -256,6 +256,7 @@ Json projectToJson(const Project& project)
                 {"recordingBitrateKbps", project.outputs.recordingBitrateKbps},
                 {"recordingFragmented", project.outputs.recordingFragmented},
                 {"recordingContainer", project.outputs.recordingContainer},
+                {"audioBitrateKbps", project.outputs.audioBitrateKbps},
                 {"externalScreen", project.outputs.externalScreen},
                 {"externalAlwaysOnTop", project.outputs.externalAlwaysOnTop},
                 {"externalHideCursor", project.outputs.externalHideCursor}}}};
@@ -339,6 +340,8 @@ Project projectFromJson(const Json& value)
         const std::string container = outputs.value(
             "recordingContainer", std::string("mp4"));
         project.outputs.recordingContainer = container == "mkv" ? "mkv" : "mp4";
+        project.outputs.audioBitrateKbps = std::clamp(
+            outputs.value("audioBitrateKbps", 192), 32, 512);
         project.outputs.externalScreen = std::clamp(
             outputs.value("externalScreen", -1), -1, 16);
         project.outputs.externalAlwaysOnTop = outputs.value("externalAlwaysOnTop", false);

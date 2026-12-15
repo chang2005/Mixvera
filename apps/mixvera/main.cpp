@@ -3,6 +3,7 @@
 #include "mixvera/ui/add_input_dialog.hpp"
 #include "mixvera/ui/app_settings.hpp"
 #include "mixvera/ui/main_window.hpp"
+#include "mixvera/ui/media/recorder.hpp"
 #include "mixvera/ui/settings_dialog.hpp"
 
 #include <QApplication>
@@ -10,8 +11,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
+#include <QLibraryInfo>
 #include <QListWidget>
 #include <QLocale>
+#include <QPluginLoader>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
@@ -25,6 +28,12 @@
 #include <QTranslator>
 
 #include <iostream>
+
+#include <cstring>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -70,13 +79,115 @@ QString dumpWidget(QWidget* widget, int depth)
     return line;
 }
 
+/// Directory holding the executable, resolved without a QApplication.
+///
+/// Both checks below have to run before QApplication is constructed, because
+/// that is when Qt loads the platform plugin. QCoreApplication::applicationDirPath()
+/// returns an empty string at that point, so the path comes from the module
+/// itself on Windows and from argv[0] everywhere else.
+QString executableDir(int argc, char** argv)
+{
+#ifdef Q_OS_WIN
+    wchar_t buffer[4096];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, DWORD(std::size(buffer)));
+    if (length > 0 && length < DWORD(std::size(buffer))) {
+        return QFileInfo(QString::fromWCharArray(buffer, int(length))).absolutePath();
+    }
+#endif
+    if (argc > 0 && argv[0] != nullptr) {
+        return QFileInfo(QString::fromLocal8Bit(argv[0])).absolutePath();
+    }
+    return QDir::currentPath();
+}
+
+/// Points Qt at the plugins shipped beside the executable.
+///
+/// A machine that already runs another Qt application may export
+/// QT_PLUGIN_PATH, and then our process loads that application's qwindows.dll
+/// instead of ours. The version mismatch aborts with "could not load the Qt
+/// platform plugin windows". The packaged build always ships platforms\ and
+/// friends next to Mixvera.exe, so its own directory wins.
+void preferLocalQtPlugins(const QString& appDir)
+{
+    if (!QFileInfo::exists(appDir + "/platforms/qwindows.dll")) {
+        return; // development build: Qt finds its own prefix
+    }
+    qputenv("QT_PLUGIN_PATH", appDir.toUtf8());
+}
+
+/// Reports a missing platform plugin in a way a user can act on, instead of
+/// letting Qt abort with a message they will never see from Explorer.
+///
+/// The dialog is skipped for the command-line automation modes, where nobody is
+/// watching and a modal box would simply hang the packaging smoke test.
+bool checkQtPlatformPlugin(const QString& appDir, bool interactive)
+{
+    if (QFileInfo::exists(appDir + "/platforms/qwindows.dll")) {
+        return true;
+    }
+    if (QFileInfo::exists(
+            QLibraryInfo::path(QLibraryInfo::PluginsPath) + "/platforms/qwindows.dll")) {
+        return true;
+    }
+    // Bilingual on purpose: this runs before QApplication exists, so no
+    // translator has been installed yet and tr() could never resolve.
+    const QString text = QStringLiteral(
+        "The Qt platform plugin (platforms\\qwindows.dll) is missing.\n"
+        "缺少 Qt 平台插件 platforms\\qwindows.dll。\n\n"
+        "Extract the whole Mixvera folder, not just Mixvera.exe, and run it "
+        "from there.\n"
+        "请解压整个 Mixvera 文件夹后再运行，不能只复制 Mixvera.exe。\n\n"
+        "Looked in / 查找路径:\n%1\\platforms")
+                             .arg(QDir::toNativeSeparators(appDir));
+#ifdef Q_OS_WIN
+    if (interactive) {
+        MessageBoxW(nullptr, reinterpret_cast<const wchar_t*>(text.utf16()),
+            L"Mixvera", MB_ICONERROR | MB_OK);
+    } else {
+        std::cerr << text.toLocal8Bit().constData() << std::endl;
+    }
+#else
+    Q_UNUSED(interactive);
+    std::cerr << text.toLocal8Bit().constData() << std::endl;
+#endif
+    return false;
+}
+
+/// True when the process was started to capture something and exit, rather than
+/// to be driven by a person. Those runs must never open a modal dialog.
+bool isAutomationRun(int argc, char** argv)
+{
+    static const char* const flags[] = {
+        "--screenshot",
+        "--settings-screenshot",
+        "--add-input-screenshot",
+        "--dump-ui",
+    };
+    for (int index = 1; index < argc; ++index) {
+        if (argv[index] == nullptr) {
+            continue;
+        }
+        for (const char* flag : flags) {
+            if (std::strcmp(argv[index], flag) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
+    const QString appDir = executableDir(argc, argv);
+    preferLocalQtPlugins(appDir);
+    if (!checkQtPlatformPlugin(appDir, !isAutomationRun(argc, argv))) {
+        return 1;
+    }
     QApplication qt(argc, argv);
     QCoreApplication::setApplicationName("Mixvera");
-    QCoreApplication::setApplicationVersion("0.8.0");
+    QCoreApplication::setApplicationVersion(QStringLiteral(MIXVERA_VERSION));
     QCoreApplication::setOrganizationName("Mixvera");
 
     QString screenshotPath;

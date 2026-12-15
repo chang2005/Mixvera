@@ -19,6 +19,7 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QSlider;
 class QSpinBox;
 class QStackedWidget;
 class QTableWidget;
@@ -160,6 +161,9 @@ private:
     QComboBox* audioOutputDevice_ = nullptr;
     QCheckBox* audioMonitor_ = nullptr;
     QSpinBox* audioMonitorVolume_ = nullptr;
+    QSlider* masterGain_ = nullptr;
+    QCheckBox* masterMute_ = nullptr;
+    QCheckBox* recordAudio_ = nullptr;
     QCheckBox* webEnabled_ = nullptr;
     QSpinBox* webPort_ = nullptr;
     QCheckBox* webAllowLan_ = nullptr;

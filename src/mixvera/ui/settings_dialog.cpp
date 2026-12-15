@@ -5,6 +5,8 @@
 
 #include <QAbstractItemView>
 #include <QAudioDevice>
+
+#include <cmath>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -610,8 +612,9 @@ QWidget* SettingsDialog::buildAudioPage()
     inputs->setObjectName("aboutValue");
     form->addRow(tr("Devices"), inputs);
     deviceBody->addLayout(form);
-    deviceBody->addWidget(note(tr("The master meter reads the input chosen on Audio Output. "
-                                  "System default follows the Windows default input."),
+    deviceBody->addWidget(note(tr("Every audible input feeds the 48 kHz stereo programme bus. "
+                                  "The master meter and the channel meters read that bus, not "
+                                  "the device chosen here."),
         deviceCard));
     layout->addWidget(deviceCard);
 
@@ -630,15 +633,15 @@ QWidget* SettingsDialog::buildAudioPage()
 
     QVBoxLayout* limitBody = nullptr;
     auto* limitCard = makeCard(tr("CURRENT LIMITATION"), content, &limitBody);
-    auto* warning = note(tr("Mixvera meters audio but does not mix it into the program "
-                            "output yet: recordings and streams are silent video. Channel "
-                            "gain, mute and solo already run through AudioService, so the "
-                            "mixer becomes audible when the engine work lands."),
+    auto* warning = note(tr("The bus sums and clips at 0 dBFS. It has no EQ, compression, "
+                            "limiter, aux sends or multiple buses; input audio is taken from "
+                            "the media player tap or the chosen capture device."),
         limitCard);
     limitBody->addWidget(warning);
     layout->addWidget(limitCard);
 
-    return pageShell(tr("Audio"), tr("Monitoring, per-channel gain and the audio roadmap."),
+    return pageShell(tr("Audio"),
+        tr("Programme bus sources, per-channel gain and the current audio boundaries."),
         content);
 }
 
@@ -897,7 +900,7 @@ QWidget* SettingsDialog::buildAudioOutputPage()
         audioOutputDevice_->addItem(device.description(), QString::fromUtf8(device.id()));
     }
     form->addRow(tr("Monitor output"), audioOutputDevice_);
-    audioMonitor_ = new QCheckBox(tr("Monitor the selected input on this output"), deviceCard);
+    audioMonitor_ = new QCheckBox(tr("Monitor the programme mix on this output"), deviceCard);
     form->addRow(QString(), audioMonitor_);
     audioMonitorVolume_ = new QSpinBox(deviceCard);
     audioMonitorVolume_->setRange(0, 100);
@@ -905,13 +908,48 @@ QWidget* SettingsDialog::buildAudioOutputPage()
     audioMonitorVolume_->setSuffix(" %");
     form->addRow(tr("Monitor level"), audioMonitorVolume_);
     deviceBody->addLayout(form);
-    deviceBody->addWidget(note(tr("Monitoring loops the chosen input to the chosen output. Use "
+    deviceBody->addWidget(note(tr("Monitoring plays the programme mix on the chosen output. Use "
                                   "headphones to avoid feedback."),
         deviceCard));
     layout->addWidget(deviceCard);
 
+    QVBoxLayout* masterBody = nullptr;
+    auto* masterCard = makeCard(tr("PROGRAMME BUS"), content, &masterBody);
+    auto* masterForm = makeForm();
+    auto* gainRow = new QWidget(masterCard);
+    auto* gainLayout = new QHBoxLayout(gainRow);
+    gainLayout->setContentsMargins(0, 0, 0, 0);
+    gainLayout->setSpacing(8);
+    masterGain_ = new QSlider(Qt::Horizontal, gainRow);
+    masterGain_->setRange(-60, 12);
+    masterGain_->setPageStep(3);
+    masterGain_->setValue(0);
+    masterGain_->setToolTip(tr("Master gain applied to the summed programme mix"));
+    auto* gainValue = new QLabel(QStringLiteral("0 dB"), gainRow);
+    gainValue->setObjectName("aboutValue");
+    gainValue->setMinimumWidth(52);
+    gainValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    gainLayout->addWidget(masterGain_, 1);
+    gainLayout->addWidget(gainValue);
+    connect(masterGain_, &QSlider::valueChanged, this, [gainValue](int value) {
+        gainValue->setText(value <= -60 ? QStringLiteral("-∞ dB")
+                                        : QString("%1 dB").arg(value));
+    });
+    masterForm->addRow(tr("Master gain"), gainRow);
+    masterMute_ = new QCheckBox(tr("Mute the programme mix"), masterCard);
+    masterForm->addRow(QString(), masterMute_);
+    recordAudio_ = new QCheckBox(tr("Include the mix in recordings and streams"), masterCard);
+    recordAudio_->setChecked(true);
+    masterForm->addRow(QString(), recordAudio_);
+    masterBody->addLayout(masterForm);
+    masterBody->addWidget(note(tr("Every audible input is summed at 48 kHz stereo. Gain, mute "
+                                  "and solo on the mixer apply to this bus, and ffmpeg records "
+                                  "it next to the video."),
+        masterCard));
+    layout->addWidget(masterCard);
+
     return pageShell(tr("Audio Output"),
-        tr("Choose the metered input and an optional monitoring output."), content);
+        tr("Programme bus, recording audio and an optional monitoring output."), content);
 }
 
 QWidget* SettingsDialog::buildWebControllerPage()
@@ -1372,6 +1410,9 @@ void SettingsDialog::setAppSettings(const AppSettings& settings)
     selectDevice(audioOutputDevice_, settings.audioOutputDevice);
     audioMonitor_->setChecked(settings.audioMonitor);
     audioMonitorVolume_->setValue(settings.audioMonitorVolume);
+    masterGain_->setValue(static_cast<int>(std::lround(settings.masterGainDb)));
+    masterMute_->setChecked(settings.masterMuted);
+    recordAudio_->setChecked(settings.recordAudio);
 
     webEnabled_->setChecked(settings.webControllerEnabled);
     webPort_->setValue(settings.webControllerPort);
@@ -1431,6 +1472,9 @@ AppSettings SettingsDialog::appSettings() const
     settings.audioOutputDevice = audioOutputDevice_->currentData().toString();
     settings.audioMonitor = audioMonitor_->isChecked();
     settings.audioMonitorVolume = audioMonitorVolume_->value();
+    settings.masterGainDb = static_cast<float>(masterGain_->value());
+    settings.masterMuted = masterMute_->isChecked();
+    settings.recordAudio = recordAudio_->isChecked();
 
     settings.webControllerEnabled = webEnabled_->isChecked();
     settings.webControllerPort = webPort_->value();

@@ -1,6 +1,8 @@
 # Mixvera 界面规格
 
-这份文档记录 Mixvera 的界面布局、配色与术语约定，覆盖 `0.3.0` 布局、`0.4.0` 主题 / 调音台 / 设置界面、`0.5.0`–`0.6.0` 叠加层 / 转场 / 标题 / 竖屏画布 / 抠像 / 字幕 / 标题包装，以及 `0.7.0`–`0.8.0` 的工作区、Input Select、设置分类与控制界面。实现约定（token 表、尺寸、交互）另见 [DESIGN.md](DESIGN.md)。
+这份文档记录 Mixvera 的界面布局、配色与术语约定，覆盖 `0.3.0` 布局、`0.4.0` 主题 / 调音台 / 设置界面、`0.5.0`–`0.6.0` 叠加层 / 转场 / 标题 / 竖屏画布 / 抠像 / 字幕 / 标题包装、`0.7.0`–`0.8.0` 的工作区、Input Select、设置分类与控制界面，以及 `0.9.0` 的混音总线电平与主输出控制。实现约定（token 表、尺寸、交互）另见 [DESIGN.md](DESIGN.md)。
+
+> English: [UI-SPEC.en.md](UI-SPEC.en.md)
 
 ## 主窗口布局与配色
 
@@ -41,9 +43,10 @@ Charcoal 主题的主要颜色：
 
 ### 调音台
 
-- 竖向条、可横向滚动；条内自上而下为编号、名称、dB 数值、推子、`M`/`S`
-- 主通道单独一条带刻度电平表
+- 竖向条、可横向滚动；条内自上而下为编号、名称、dB 数值、峰值表、推子、`M`/`S`
+- 主通道单独一条：主推子、`M` 与带 0 / -6 / -12 / -24 / -48 dB 刻度的主表
 - 主表分段语义：正常绿、预警黄、削波红（`#37D247` / `#E5AF24` / `#C01C37`）
+- 0.9 起每条通道条底部带 48 px 实时峰值表；主表与通道表共用 150 ms 峰值保持 + 6 dB/tick 回落
 
 ### 设置
 
@@ -158,7 +161,7 @@ Mixvera 的中文术语采用现场导播的通行说法：
 | 设置 → 选项 | 输入默认 Alpha / 隔行、自动加入场景、自动送入预览；PlayList 与 MultiCorder 说明 |
 | 设置 → 性能 | 预览刷新（跟随项目帧率或 1–60 fps）、缩略图帧率（1–30 fps）；节目输出不受限 |
 | 设置 → 解码器 | 硬件加速下拉与 ffmpeg / NDI 运行库状态；缺失 ffmpeg 时提示受影响输入 |
-| 设置 → 音频输出 | 电平输入设备、监听输出设备、监听开关与音量；默认设备选项 |
+| 设置 → 音频输出 | 电平输入设备、监听输出设备、监听开关与音量；默认设备选项；PROGRAMME BUS 卡片（主增益滑杆、主静音、是否写入录制与推流） |
 | 设置 → 网络控制器 | 开关、端口、LAN、Token 生成；显示远程 URL 与 API 列表 |
 | 设置 → Tally 灯 | 开关、UDP / TCP / 串口、主机 / 端口 / 波特率、发送测试；协议为换行文本 |
 | 设置 → 触发器 | 规则表：启用、事件、触发输入、动作、目标输入、层；添加 / 删除 |
@@ -169,6 +172,17 @@ Mixvera 的中文术语采用现场导播的通行说法：
 - 设置对话框底部固定显示当前版本；页脚导入 / 导出 / 默认值对所有页有效，`确定` 后主窗口立即应用。
 - Web 遥控页与桌面主题一致：顶部 PROGRAM / PREVIEW / REC / STREAM，中部 CUT / AUTO / SNAPSHOT / REC / STREAM，输入按钮左键切节目、右键切预览，底部警报输入。
 - 新增截图：`docs/demo/mixvera-0.8-workspace-zh.png`、`mixvera-0.8-input-stream-zh.png`、`mixvera-0.8-input-browser-zh.png`、`mixvera-0.8-settings-web-zh.png`、`mixvera-0.8-settings-tally-zh.png`、`mixvera-0.8-settings-activators-zh.png`、`mixvera-0.8-settings-scripting-zh.png`。
+
+## 0.9：混音总线
+
+| 界面 | 内容 |
+| --- | --- |
+| 调音台通道条 | 名称下方 48 px 峰值表，弹道与主表一致；推子双击回 0 dB |
+| 调音台 MASTER 条 | 主推子（-60…+12 dB）、`M` 静音、带刻度的主表与 dB 读数 |
+| 设置 → 音频输出 → PROGRAMME BUS | 主增益滑杆与实时 dB 读数、主静音、`Include the mix in recordings and streams` 开关 |
+| 调音台底部提示 | 「Programme mix: every audible input is summed and recorded with the video.」 |
+
+新增截图：`docs/demo/mixvera-0.9-mixer-zh.png`、`mixvera-0.9-settings-audio-zh.png`。
 
 ## 复现截图
 

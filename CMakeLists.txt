@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(Mixvera
-    VERSION 0.8.0
+    VERSION 0.9.0
     DESCRIPTION "Mixvera professional live production switcher"
     LANGUAGES CXX)
 
@@ -84,6 +84,8 @@ if(MIXVERA_BUILD_UI)
         src/mixvera/ui/media/compositor.cpp
         src/mixvera/ui/media/recorder.cpp
         src/mixvera/ui/media/audio_meter.cpp
+        src/mixvera/ui/media/audio_engine.cpp
+        src/mixvera/ui/media/media_audio.cpp
         src/mixvera/ui/platform/win_capture.cpp
     )
     target_link_libraries(mixvera_ui PUBLIC
@@ -99,6 +101,14 @@ if(MIXVERA_BUILD_UI)
         translations/translations.qrc
     )
     target_link_libraries(Mixvera PRIVATE mixvera_ui mixvera_engine Qt6::Widgets)
+    target_compile_definitions(Mixvera PRIVATE MIXVERA_VERSION="${PROJECT_VERSION}")
+    if(MINGW)
+        # Link the MinGW runtime into the executable. The portable package then
+        # does not depend on libgcc_s_seh-1.dll, libstdc++-6.dll and
+        # libwinpthread-1.dll sitting beside it, which is the most common cause
+        # of a "code execution cannot proceed" error on a clean machine.
+        target_link_options(Mixvera PRIVATE -static-libgcc -static-libstdc++)
+    endif()
 endif()
 
 if(MIXVERA_BUILD_TESTS)

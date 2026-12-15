@@ -10,10 +10,23 @@ class QProcess;
 
 namespace mixvera::ui {
 
+/// Locates the ffmpeg executable without relying on the machine's PATH.
+///
+/// A portable package has to work on a machine where nothing was installed, so
+/// the search order is: the MIXVERA_FFMPEG override, ffmpeg.exe next to
+/// Mixvera.exe, then ffmpeg\bin and bin below it, and only then PATH.
+QString findFfmpeg();
+
 struct RecordingOptions {
     int bitrateKbps = 6000;
     bool fragmented = false; ///< fragmented MP4 survives an unclean shutdown
     QString container = "mp4"; ///< "mp4" or "mkv"
+
+    /// Local TCP port that carries the programme audio mix as raw PCM. 0
+    /// records video only.
+    quint16 audioPort = 0;
+    int audioBitrateKbps = 192;
+    QString audioCodec = "aac";
 };
 
 /// Streams composed canvas frames into ffmpeg: H.264 recording and RTMP push.
@@ -36,6 +49,8 @@ public:
     QString recordingPath() const { return recordingPath_; }
 
     bool startStreaming(const QString& url, QSize size, int fps, QString* error);
+    bool startStreaming(const QString& url, QSize size, int fps,
+        const RecordingOptions& options, QString* error);
     void stopStreaming();
     bool streaming() const { return streamProcess_ != nullptr; }
 

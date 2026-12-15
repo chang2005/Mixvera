@@ -1,5 +1,46 @@
 # Changelog
 
+> English: [CHANGELOG.en.md](CHANGELOG.en.md)
+
+## [0.9.0] — 2026-12-15
+
+0.9.0 把音频从「只看电平」做成真正的混音总线：每个输入的 PCM 统一重采样到 48 kHz 立体声，按增益 / 静音 / 独奏求和，既送到监听设备，也随录制与推流写进文件。同时修掉了 0.8.0 发布包在别的电脑上缺 DLL 的问题。
+
+### 新增
+
+- **48 kHz 立体声混音总线**：`ui/media/audio_engine.{hpp,cpp}` 的 `AudioEngine`（进程级 `programAudioEngine()`）接受任意采样率 / 声道数 / 采样格式的 PCM，内部归一化为 float 后线性插值重采样到 48 kHz 立体声；每 20 ms 一个 tick 求和、乘主增益、`±1.0` 削波后输出 Int16，总线始终连续（无输入时输出静音），因此音轨与视频轨等长
+- **带音频录制与推流**：`RecordingOptions::audioPort` 让 `Recorder` 在 rawvideo stdin 之外再开一路 `-f s16le -ar 48000 -ac 2 -i tcp://127.0.0.1:PORT`，编码 AAC 192 kbps；`-an` 只在未启用音频时出现
+- **每消费者独立音频通道**：`AudioEngine::openProgramFeed()` / `closeProgramFeed()` 为每次录制、每次推流各开一个回环端口，互不干扰；停止时先关音频通道再关 stdin，ffmpeg 才能写完容器（否则文件为 0 字节）
+- **音频来源接入**：`MediaAudioTap` 用 `QAudioBufferOutput` 从 `QMediaPlayer` 取解码后的 PCM（媒体文件 / 视频列表 / 视频延迟），player 自带的 `QAudioOutput` 保持 0 音量避免二次出声；`DeviceAudioCapture` 用 `QAudioSource` 采集设备，摄像头输入会自动接入采集卡 / 摄像头的音频设备
+- **调音台实时电平**：每个通道条新增峰值表，主输出新增推子与静音按钮；电平弹道为 150 ms 峰值保持 + 每 tick 6 dB 回落
+- **设置 → 音频输出**：新增「PROGRAMME BUS」卡片（主增益、主静音、是否把混音写入录制与推流），设备卡片文案改为「监听播放混音总线」
+- **工程与设置持久化**：`ProjectOutputs::audioBitrateKbps`、`AppSettings::masterGainDb / masterMuted / recordAudio` 随工程与设置保存
+
+### 修复
+
+- **发布包缺 DLL**：0.8.0 的便携包依赖 exe 旁边的 MinGW 运行时，拷到没有装 Qt / MinGW 的电脑上会报「无法启动此程序」。现在 `Mixvera.exe` 用 `-static-libgcc -static-libstdc++` 静态链接运行时，导入表里不再有 `libgcc_s_seh-1.dll` 与 `libstdc++-6.dll`
+- **别机 Qt 插件被劫持**：目标机器若装过别的 Qt 程序，其 `QT_PLUGIN_PATH` 会让 Mixvera 加载版本不符的 `qwindows.dll` 而闪退。打包时写入 `qt.conf`（`Prefix = .` / `Plugins = .`），`main()` 在构造 `QApplication` 前也会把 `QT_PLUGIN_PATH` 指回程序目录
+- **缺插件时给出可读提示**：找不到 `platforms\qwindows.dll` 时不再被 Qt 静默中止，而是弹出对话框说明「要解压整个文件夹，不能只拷 exe」并列出查找路径；`--screenshot` 等自动化模式改为写 stderr 并返回 1，避免打包脚本卡在无人可见的模态框上
+- **ffmpeg 定位不依赖 PATH**：新增 `findFfmpeg()`，依次尝试 `MIXVERA_FFMPEG`、程序目录下的 `ffmpeg.exe` / `ffmpeg\bin\ffmpeg.exe` / `bin\ffmpeg.exe`，最后才回落到 PATH；录制、推流、DVD、MultiCorder 与流输入共用这一处查找
+- **监听文案**：音频设置页不再声称「只监听所选输入」，改为播放混音总线
+
+### 变更
+
+- 移除 `AudioMonitor`（单设备环回）与对应的设置项语义，由 `AudioEngine` 的监听输出取代
+- 调音台底部提示与音频页说明改为描述混音总线，而不是「音频未混入输出」
+- `scripts/package.ps1` 重写：生成 `qt.conf`、可选随包附带 ffmpeg（`-Ffmpeg <dir>`）、复制中英文文档，并在打包后用「只有系统目录的 PATH + 清空 Qt 插件变量」启动一次截图冒烟测试，失败即中止打包
+- 版本号升至 0.9.0
+
+### 已知边界
+
+- 混音是采样级求和：没有 EQ / 压缩 / 噪声门 / 限幅，也没有辅助发送与多总线路由；超过 0 dBFS 直接削波
+- 音频设备采集只取所选设备的前两个声道，不做通道映射
+
+### 测试
+
+- `mixvera_media_tests` 新增四项：混音总线的增益 / 静音 / 独奏与削波、44.1 kHz 重采样、回环 TCP 音频流、录制文件含双声道 AAC 音轨（`ffprobe` 校验 `channels=2`）
+- 五个测试目标全部通过
+
 ## [0.8.0] — 2026-12-02
 
 0.8.0 补齐 0.7 中仍以占位形式出现的输入来源、设置页与输出能力：DVD、NDI、流 / SRT、即时回放、PowerPoint、虚拟演播室、网页浏览器 / 视频通话 / Zoom 现在都有可运行后端；MultiCorder、SRT 推流、Web 控制器、Tally、脚本、触发器、警报、音频监听与解码器 / 性能设置全部接入主窗口。没有引入 Qt HttpServer / WebSockets 或任何厂商 SDK。

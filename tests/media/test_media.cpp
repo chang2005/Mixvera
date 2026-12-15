@@ -1,4 +1,5 @@
 #include "mixvera/core/domain_types.hpp"
+#include "mixvera/ui/media/audio_engine.hpp"
 #include "mixvera/ui/media/chroma_key.hpp"
 #include "mixvera/ui/media/compositor.hpp"
 #include "mixvera/ui/media/input_effects.hpp"
@@ -16,6 +17,12 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QPainter>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QAudioFormat>
+#include <QElapsedTimer>
+#include <QHostAddress>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -51,6 +58,10 @@ private slots:
     void inputEffectsCropMirrorBorder();
     void inputEffectsColourCorrection();
     void recorderWritesPlayableFile();
+    void audioEngineMixesGainMuteAndSolo();
+    void audioEngineResamplesToProgramRate();
+    void audioEngineServesProgramMixOverTcp();
+    void recorderWritesAudioTrack();
 };
 
 namespace {
@@ -957,6 +968,197 @@ void MediaTest::recorderWritesPlayableFile()
     const QFileInfo info(path);
     QVERIFY2(info.exists(), "Recording file was not created");
     QVERIFY2(info.size() > 1024, "Recording file is suspiciously small");
+}
+
+namespace {
+
+QByteArray pcm16(int frames, float amplitude, int channels = 2)
+{
+    QByteArray data(static_cast<qsizetype>(frames * channels * 2), '\0');
+    auto* samples = reinterpret_cast<qint16*>(data.data());
+    for (int frame = 0; frame < frames; ++frame) {
+        const auto value = static_cast<qint16>(amplitude * 32767.0F);
+        for (int side = 0; side < channels; ++side) {
+            samples[frame * channels + side] = value;
+        }
+    }
+    return data;
+}
+
+QAudioFormat pcmFormat(int rate, int channels = 2)
+{
+    QAudioFormat format;
+    format.setSampleRate(rate);
+    format.setChannelCount(channels);
+    format.setSampleFormat(QAudioFormat::Int16);
+    return format;
+}
+
+} // namespace
+
+void MediaTest::audioEngineMixesGainMuteAndSolo()
+{
+    mixvera::ui::AudioEngine engine;
+    QString error;
+    QVERIFY2(engine.start(&error), qPrintable(error));
+    const quint16 feedPort = engine.openProgramFeed();
+    QVERIFY(feedPort != 0);
+
+    std::vector<mixvera::core::AudioChannelState> channels;
+    channels.push_back({"a", 0.0F, 0.0F, false, 1, false});
+    channels.push_back({"b", 0.0F, 0.0F, false, 1, false});
+    engine.setChannels(channels);
+
+    const auto format = pcmFormat(mixvera::ui::AudioEngine::kSampleRate);
+    // Two near full-scale inputs: the bus reaches 0 dBFS and clips there.
+    for (int block = 0; block < 8; ++block) {
+        engine.submit("a", format, pcm16(4800, 0.9F));
+        engine.submit("b", format, pcm16(4800, 0.9F));
+        QTest::qWait(20);
+    }
+    QVERIFY(engine.masterLevelDb() > -1.0F);
+    QVERIFY(engine.masterLevelDb() <= 0.01F);
+
+    // Muting every channel drops the bus to silence.
+    channels[0].muted = true;
+    channels[1].muted = true;
+    engine.setChannels(channels);
+    for (int block = 0; block < 8; ++block) {
+        engine.submit("a", format, pcm16(4800, 0.9F));
+        engine.submit("b", format, pcm16(4800, 0.9F));
+        QTest::qWait(20);
+    }
+    QTest::qWait(200);
+    QVERIFY(engine.masterLevelDb() <= -59.0F);
+
+    // Solo on a silent channel mutes the audible one.
+    channels[0].muted = false;
+    channels[1].muted = true;
+    channels[1].solo = true;
+    engine.setChannels(channels);
+    for (int block = 0; block < 8; ++block) {
+        engine.submit("a", format, pcm16(4800, 0.9F));
+        QTest::qWait(20);
+    }
+    QTest::qWait(200);
+    QVERIFY(engine.masterLevelDb() <= -59.0F);
+
+    engine.stop();
+}
+
+void MediaTest::audioEngineResamplesToProgramRate()
+{
+    mixvera::ui::AudioEngine engine;
+    QString error;
+    QVERIFY2(engine.start(&error), qPrintable(error));
+    std::vector<mixvera::core::AudioChannelState> channels;
+    channels.push_back({"mic", 0.0F, 0.0F, false, 1, false});
+    engine.setChannels(channels);
+
+    // 44.1 kHz source: one second of audio must still leave the bus at full
+    // scale after linear interpolation to the 48 kHz programme rate.
+    for (int block = 0; block < 8; ++block) {
+        engine.submit("mic", pcmFormat(44100), pcm16(4410, 0.8F));
+        QTest::qWait(20);
+    }
+    const auto levels = engine.channelLevels();
+    QVERIFY(levels.count("mic") == 1);
+    QVERIFY(levels.at("mic") > -3.0F);
+    QVERIFY(engine.masterLevelDb() > -3.0F);
+    engine.stop();
+}
+
+void MediaTest::audioEngineServesProgramMixOverTcp()
+{
+    mixvera::ui::AudioEngine engine;
+    QString error;
+    QVERIFY2(engine.start(&error), qPrintable(error));
+    const quint16 port = engine.openProgramFeed();
+    QVERIFY(port != 0);
+
+    QTcpSocket socket;
+    socket.connectToHost(QHostAddress::LocalHost, port);
+    QVERIFY(socket.waitForConnected(3000));
+
+    std::vector<mixvera::core::AudioChannelState> channels;
+    channels.push_back({"a", 0.0F, 0.0F, false, 1, false});
+    engine.setChannels(channels);
+    engine.submit("a", pcmFormat(mixvera::ui::AudioEngine::kSampleRate), pcm16(9600, 0.5F));
+    QTest::qWait(200);
+
+    // Pump the event loop rather than blocking in waitForReadyRead: the
+    // producer lives in this thread and needs its timer to run.
+    qint64 received = 0;
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 2000 && received < 9600) {
+        QTest::qWait(20);
+        received += socket.readAll().size();
+    }
+    QVERIFY2(received > 0, "The programme mix never reached the TCP consumer");
+    socket.disconnectFromHost();
+    engine.stop();
+}
+
+void MediaTest::recorderWritesAudioTrack()
+{
+    if (!mixvera::ui::Recorder::available()) {
+        QSKIP("ffmpeg is not available on PATH");
+    }
+    if (QStandardPaths::findExecutable("ffprobe").isEmpty()) {
+        QSKIP("ffprobe is not available on PATH");
+    }
+
+    mixvera::ui::AudioEngine engine;
+    QString engineError;
+    QVERIFY2(engine.start(&engineError), qPrintable(engineError));
+    std::vector<mixvera::core::AudioChannelState> channels;
+    channels.push_back({"a", 0.0F, 0.0F, false, 1, false});
+    engine.setChannels(channels);
+    const auto format = pcmFormat(mixvera::ui::AudioEngine::kSampleRate);
+    // Prime the bus so ffmpeg finds data as soon as it connects.
+    for (int block = 0; block < 10; ++block) {
+        engine.submit("a", format, pcm16(4800, 0.6F));
+    }
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = QDir(directory.path()).filePath("with-audio.mp4");
+
+    mixvera::ui::Recorder recorder;
+    mixvera::ui::RecordingOptions options;
+    options.bitrateKbps = 1200;
+    options.audioPort = engine.openProgramFeed();
+    QString error;
+    QVERIFY2(recorder.startRecording(path, QSize(320, 180), 30, options, &error),
+        qPrintable(error));
+
+    QImage frame(320, 180, QImage::Format_ARGB32);
+    for (int index = 0; index < 45; ++index) {
+        frame.fill(QColor(30, 60 + index * 2, 140));
+        recorder.submit(frame);
+        engine.submit("a", format, pcm16(1600, 0.6F));
+        QTest::qWait(33);
+    }
+    // ffmpeg only finalises the file once both inputs end, so the audio
+    // consumers close before the recorder stops.
+    engine.closeProgramFeed(options.audioPort);
+    QTest::qWait(100);
+    recorder.stopRecording();
+    engine.stop();
+
+    const QFileInfo info(path);
+    QVERIFY2(info.exists() && info.size() > 1024,
+        qPrintable("Recording file was not created: " + recorder.lastError()));
+
+    QProcess probe;
+    probe.start("ffprobe", {"-v", "error", "-select_streams", "a",
+        "-show_entries", "stream=codec_name,channels,sample_rate",
+        "-of", "default=noprint_wrappers=1", path});
+    QVERIFY(probe.waitForFinished(8000));
+    const QString output = QString::fromUtf8(probe.readAllStandardOutput());
+    QVERIFY2(output.contains("codec_name="), qPrintable("No audio stream: " + output));
+    QVERIFY2(output.contains("channels=2"), qPrintable(output));
 }
 
 QTEST_MAIN(MediaTest)

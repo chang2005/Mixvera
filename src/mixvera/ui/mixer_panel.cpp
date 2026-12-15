@@ -171,7 +171,7 @@ MixerPanel::MixerPanel(QWidget* parent)
 
     auto* master = new QFrame(this);
     master->setObjectName("masterStrip");
-    master->setFixedWidth(92);
+    master->setFixedWidth(96);
     auto* masterLayout = new QVBoxLayout(master);
     masterLayout->setContentsMargins(6, 6, 6, 6);
     masterLayout->setSpacing(4);
@@ -188,15 +188,34 @@ MixerPanel::MixerPanel(QWidget* parent)
     masterDb_->setAlignment(Qt::AlignCenter);
     masterLayout->addWidget(masterDb_);
 
+    auto* masterFader = new QSlider(Qt::Vertical, master);
+    masterFader->setObjectName("masterFader");
+    masterFader->setRange(-60, 12);
+    masterFader->setValue(0);
+    masterFader->setPageStep(3);
+    masterFader->setFixedWidth(26);
+    masterFader->setToolTip(tr("Master gain. Double-click to reset to 0 dB."));
+    masterFader->installEventFilter(this);
+    connect(masterFader, &QSlider::valueChanged, this, &MixerPanel::masterGainChanged);
+    masterLayout->addWidget(masterFader, 1, Qt::AlignHCenter);
+
+    auto* masterMute = new QToolButton(master);
+    masterMute->setObjectName("muteButton");
+    masterMute->setText(QStringLiteral("M"));
+    masterMute->setCheckable(true);
+    masterMute->setToolTip(tr("Mute the programme mix"));
+    masterMute->setFixedHeight(20);
+    connect(masterMute, &QToolButton::toggled, this, &MixerPanel::masterMuteChanged);
+    masterLayout->addWidget(masterMute);
+
     auto* bus = caption(tr("PGM"), "mixerHint", master);
     bus->setAlignment(Qt::AlignCenter);
     masterLayout->addWidget(bus);
     body->addWidget(master);
     root->addLayout(body, 1);
 
-    auto* hint = new QLabel(tr("Meter follows the default input device. Channel gain and mute "
-                               "are saved with the project; audio is not mixed into the "
-                               "recording yet."),
+    auto* hint = new QLabel(tr("Programme mix: every audible input is summed and recorded "
+                               "with the video."),
         this);
     hint->setObjectName("mixerHint");
     hint->setWordWrap(true);
@@ -228,6 +247,7 @@ void MixerPanel::rebuildChannels()
         delete item;
     }
 
+    channelMeters_.clear();
     int audioChannels = 0;
     for (const auto& input : inputs_) {
         if (!input.hasAudio) {
@@ -268,6 +288,13 @@ void MixerPanel::rebuildChannels()
         auto* db = caption(formatDb(static_cast<int>(std::lround(gain))), "channelDb", strip);
         db->setAlignment(Qt::AlignCenter);
         col->addWidget(db);
+
+        auto* meter = new LevelMeter(strip);
+        meter->setObjectName("channelMeter");
+        meter->setFixedHeight(48);
+        meter->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        col->addWidget(meter, 0, Qt::AlignHCenter);
+        channelMeters_[input.id] = meter;
 
         auto* slider = new QSlider(Qt::Vertical, strip);
         slider->setObjectName("channelFader");
@@ -378,6 +405,18 @@ void MixerPanel::updateSoloState()
     }
 }
 
+void MixerPanel::setChannelLevels(const std::map<std::string, float>& levels)
+{
+    for (const auto& [id, widget] : channelMeters_) {
+        auto* meter = dynamic_cast<LevelMeter*>(widget);
+        if (!meter) {
+            continue;
+        }
+        const auto it = levels.find(id);
+        meter->setLevel(it == levels.end() ? -60.0F : it->second);
+    }
+}
+
 void MixerPanel::setMasterLevel(float levelDb)
 {
     if (auto* meter = dynamic_cast<LevelMeter*>(masterMeter_)) {
@@ -393,7 +432,8 @@ bool MixerPanel::eventFilter(QObject* watched, QEvent* event)
 {
     if (event->type() == QEvent::MouseButtonDblClick) {
         if (auto* slider = qobject_cast<QSlider*>(watched)) {
-            if (slider->objectName() == QLatin1String("channelFader")) {
+            if (slider->objectName() == QLatin1String("channelFader")
+                || slider->objectName() == QLatin1String("masterFader")) {
                 slider->setValue(0);
                 return true;
             }

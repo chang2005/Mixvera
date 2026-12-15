@@ -42,6 +42,13 @@ struct AppSettings {
     bool audioMonitor = false;
     int audioMonitorVolume = 100;
 
+    /// Programme bus. Master gain trims every channel; muting silences the
+    /// recording and stream without touching the channel faders.
+    float masterGainDb = 0.0F;
+    bool masterMuted = false;
+    /// Include the programme mix in recordings and streams.
+    bool recordAudio = true;
+
     // Local HTTP remote.
     bool webControllerEnabled = false;
     int webControllerPort = 8089;

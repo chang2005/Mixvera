@@ -9,6 +9,7 @@
 #include "mixvera/ui/alert_overlay.hpp"
 #include "mixvera/ui/app_settings.hpp"
 #include "mixvera/ui/input_panel.hpp"
+#include "mixvera/ui/media/audio_engine.hpp"
 #include "mixvera/ui/media/audio_meter.hpp"
 #include "mixvera/ui/media/audio_monitor.hpp"
 #include "mixvera/ui/media/chroma_key.hpp"
@@ -180,7 +181,7 @@ struct MainWindow::Impl {
     std::unique_ptr<Compositor> compositor;
     Recorder* recorder = nullptr;
     AudioMeter* meter = nullptr;
-    std::unique_ptr<AudioMonitor> audioMonitor;
+    AudioEngine* audioEngine = nullptr;
     std::unique_ptr<WebController> webController;
     std::unique_ptr<TallyService> tally;
     std::unique_ptr<ScriptRunner> script;
@@ -253,6 +254,8 @@ struct MainWindow::Impl {
     std::string selectedSourceId;
     QString presetPath;
     QString recordingFile;
+    quint16 recordingAudioPort = 0;
+    quint16 streamingAudioPort = 0;
     bool modified = false;
     QMenu* recentMenu = nullptr;
     std::vector<ShortcutBinding> shortcuts;
@@ -283,7 +286,7 @@ MainWindow::MainWindow(bool restoreSession, QWidget* parent)
     impl_->compositor = std::make_unique<Compositor>();
     impl_->recorder = new Recorder(this);
     impl_->meter = new AudioMeter(this);
-    impl_->audioMonitor = std::make_unique<AudioMonitor>(this);
+    impl_->audioEngine = &programAudioEngine();
     impl_->webController = std::make_unique<WebController>(this);
     impl_->tally = std::make_unique<TallyService>(this);
     impl_->script = std::make_unique<ScriptRunner>(this);
@@ -500,7 +503,7 @@ void MainWindow::buildLayout()
     centerLayout->addLayout(monitors, 1);
 
     impl_->mixer = new MixerPanel(impl_->workspace);
-    impl_->mixer->setMinimumWidth(280);
+    impl_->mixer->setMinimumWidth(300);
     impl_->mixer->setMaximumWidth(520);
 
     impl_->workspace->addWidget(impl_->scenes);
@@ -931,6 +934,20 @@ void MainWindow::connectSignals()
             impl_->inputsPanel->setInputs(impl_->inputService->inputs());
             schedulePersist();
         });
+    connect(impl_->mixer, &MixerPanel::masterGainChanged, this, [this](int gainDb) {
+        impl_->settings.masterGainDb = static_cast<float>(gainDb);
+        if (impl_->audioEngine) {
+            impl_->audioEngine->setMasterGain(impl_->settings.masterGainDb);
+        }
+        impl_->settings.save();
+    });
+    connect(impl_->mixer, &MixerPanel::masterMuteChanged, this, [this](bool muted) {
+        impl_->settings.masterMuted = muted;
+        if (impl_->audioEngine) {
+            impl_->audioEngine->setMasterMuted(muted);
+        }
+        impl_->settings.save();
+    });
     connect(impl_->inputsPanel, &InputPanel::audioToggleRequested, this,
         [this](const QString& id, bool muted) {
             const auto* input = impl_->inputService->find(id.toStdString());
@@ -1802,7 +1819,11 @@ void MainWindow::tick()
         recorder->submit(impl_->compositor->renderInput(all, id));
     }
 
-    impl_->mixer->setMasterLevel(impl_->meter->levelDb());
+    if (impl_->audioEngine) {
+        impl_->audioEngine->setChannels(impl_->audio->channels());
+        impl_->mixer->setMasterLevel(impl_->audioEngine->masterLevelDb());
+        impl_->mixer->setChannelLevels(impl_->audioEngine->channelLevels());
+    }
 
     const int thumbnailEvery = std::max(1,
         sourceFps / std::max(1, impl_->settings.thumbnailFps));
@@ -2798,6 +2819,11 @@ void MainWindow::onRecordToggled(bool start)
         options.bitrateKbps = impl_->project.outputs.recordingBitrateKbps;
         options.fragmented = impl_->project.outputs.recordingFragmented;
         options.container = container;
+        if (impl_->settings.recordAudio && impl_->audioEngine) {
+            impl_->recordingAudioPort = impl_->audioEngine->openProgramFeed();
+            options.audioPort = impl_->recordingAudioPort;
+            options.audioBitrateKbps = impl_->project.outputs.audioBitrateKbps;
+        }
         QString error;
         if (!impl_->recorder->startRecording(file,
                 QSize(impl_->project.canvasWidth, impl_->project.canvasHeight),
@@ -2810,6 +2836,12 @@ void MainWindow::onRecordToggled(bool start)
         impl_->recordingFile = file;
         impl_->recordClock.restart();
     } else {
+        // Ending the audio feed first lets ffmpeg finalise the container
+        // instead of being killed mid-write.
+        if (impl_->audioEngine && impl_->recordingAudioPort != 0) {
+            impl_->audioEngine->closeProgramFeed(impl_->recordingAudioPort);
+            impl_->recordingAudioPort = 0;
+        }
         impl_->recorder->stopRecording();
         impl_->recordingFile.clear();
     }
@@ -2833,9 +2865,15 @@ void MainWindow::onStreamToggled(bool start)
             return;
         }
         QString error;
+        RecordingOptions options;
+        options.audioBitrateKbps = impl_->project.outputs.audioBitrateKbps;
+        if (impl_->settings.recordAudio && impl_->audioEngine) {
+            impl_->streamingAudioPort = impl_->audioEngine->openProgramFeed();
+            options.audioPort = impl_->streamingAudioPort;
+        }
         if (!impl_->recorder->startStreaming(url,
                 QSize(impl_->project.canvasWidth, impl_->project.canvasHeight),
-                impl_->project.fps, &error)) {
+                impl_->project.fps, options, &error)) {
             QMessageBox::warning(this, tr("Stream"), error);
             QSignalBlocker blocker(impl_->streamButton);
             impl_->streamButton->setChecked(false);
@@ -2843,6 +2881,10 @@ void MainWindow::onStreamToggled(bool start)
         }
         impl_->streamClock.restart();
     } else {
+        if (impl_->audioEngine && impl_->streamingAudioPort != 0) {
+            impl_->audioEngine->closeProgramFeed(impl_->streamingAudioPort);
+            impl_->streamingAudioPort = 0;
+        }
         impl_->recorder->stopStreaming();
     }
     refreshStatus();
@@ -3187,15 +3229,17 @@ void MainWindow::applyAppSettings()
         }
     }
 
-    if (impl_->audioMonitor) {
-        impl_->audioMonitor->stop();
-        if (impl_->settings.audioMonitor) {
-            QString error;
-            if (!impl_->audioMonitor->start(impl_->settings.audioInputDevice,
-                    impl_->settings.audioOutputDevice, impl_->settings.audioMonitorVolume,
-                    &error)) {
-                statusBar()->showMessage(tr("Audio monitor: %1").arg(error), 6000);
-            }
+    if (impl_->audioEngine) {
+        impl_->audioEngine->setMasterGain(impl_->settings.masterGainDb);
+        impl_->audioEngine->setMasterMuted(impl_->settings.masterMuted);
+        impl_->audioEngine->setChannels(impl_->audio->channels());
+        QString error;
+        if (!impl_->audioEngine->start(&error)) {
+            statusBar()->showMessage(tr("Audio engine: %1").arg(error), 8000);
+        }
+        if (!impl_->audioEngine->setMonitorDevice(impl_->settings.audioOutputDevice,
+                impl_->settings.audioMonitor, &error)) {
+            statusBar()->showMessage(tr("Audio monitor: %1").arg(error), 6000);
         }
     }
 
@@ -3556,8 +3600,8 @@ void MainWindow::closeEvent(QCloseEvent* event)
     impl_->recorder->stopRecording();
     impl_->recorder->stopStreaming();
     stopMultiCorder();
-    if (impl_->audioMonitor) {
-        impl_->audioMonitor->stop();
+    if (impl_->audioEngine) {
+        impl_->audioEngine->stop();
     }
     if (impl_->webController) {
         impl_->webController->stop();

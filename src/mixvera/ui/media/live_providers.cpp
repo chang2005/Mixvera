@@ -1,6 +1,7 @@
 #include "mixvera/ui/media/live_providers.hpp"
 
 #include "mixvera/ui/media/chroma_key.hpp"
+#include "mixvera/ui/media/recorder.hpp"
 #include "mixvera/ui/media/ndi_runtime.hpp"
 #include "mixvera/ui/media/replay_buffer.hpp"
 
@@ -240,9 +241,11 @@ private:
         if (process_ || source_.isEmpty() || !canvas_.isValid() || ended_) {
             return;
         }
-        const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+        const QString ffmpeg = findFfmpeg();
         if (ffmpeg.isEmpty()) {
-            error_ = QObject::tr("ffmpeg was not found on PATH");
+            error_ = QObject::tr(
+                "ffmpeg was not found. Put ffmpeg.exe beside Mixvera.exe, in "
+                "ffmpeg\\bin, or set MIXVERA_FFMPEG.");
             return;
         }
         QStringList arguments = {"-hide_banner", "-loglevel", "error", "-nostdin"};

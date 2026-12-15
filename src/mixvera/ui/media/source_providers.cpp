@@ -1,6 +1,8 @@
 #include "mixvera/ui/media/source_provider.hpp"
 
+#include "mixvera/ui/media/audio_engine.hpp"
 #include "mixvera/ui/media/live_providers.hpp"
+#include "mixvera/ui/media/media_audio.hpp"
 #include "mixvera/ui/media/title_package.hpp"
 #include "mixvera/ui/platform/win_capture.hpp"
 
@@ -995,10 +997,19 @@ public:
         QObject::connect(camera_, &QCamera::errorOccurred, camera_,
             [this](QCamera::Error, const QString& message) { error_ = message; });
         camera_->start();
+
+        // Capture card audio arrives on a separate Windows device, so the
+        // camera opens its own audio stream into the programme mix bus.
+        if (input.params.count("audio") == 0 || param(input, "audio") != "0") {
+            capture_ = new DeviceAudioCapture(input.id, &programAudioEngine(), camera_);
+            capture_->start(param(input, "audioDevice"));
+        }
     }
 
     ~CameraProvider() override
     {
+        delete capture_;
+        capture_ = nullptr;
         if (camera_) {
             camera_->stop();
             delete camera_;
@@ -1026,6 +1037,7 @@ private:
     QVideoSink* sink_ = nullptr;
     QCamera* camera_ = nullptr;
     QMediaCaptureSession* session_ = nullptr;
+    DeviceAudioCapture* capture_ = nullptr;
     QImage latest_;
     QString error_;
 };
@@ -1053,6 +1065,9 @@ public:
             });
         QObject::connect(player_, &QMediaPlayer::errorOccurred, player_,
             [this](QMediaPlayer::Error, const QString& message) { error_ = message; });
+        // The player's own sink stays silent; decoded audio is tapped and sent
+        // to the programme mix bus so gain, mute and solo apply to it.
+        tap_ = new MediaAudioTap(player_, input.id, &programAudioEngine(), player_);
         if (!path_.isEmpty()) {
             player_->setSource(QUrl::fromLocalFile(path_));
             player_->setLoops(loop_ ? QMediaPlayer::Infinite : 1);
@@ -1110,6 +1125,7 @@ private:
     QVideoSink* sink_ = nullptr;
     QMediaPlayer* player_ = nullptr;
     QAudioOutput* audio_ = nullptr;
+    MediaAudioTap* tap_ = nullptr;
     QImage latest_;
     QString error_;
 };
@@ -1340,6 +1356,7 @@ public:
             });
         QObject::connect(player_, &QMediaPlayer::errorOccurred, player_,
             [this](QMediaPlayer::Error, const QString& message) { error_ = message; });
+        tap_ = new MediaAudioTap(player_, input.id, &programAudioEngine(), player_);
         if (!files_.isEmpty()) {
             start(0);
         }
@@ -1449,6 +1466,7 @@ private:
     QVideoSink* sink_ = nullptr;
     QMediaPlayer* player_ = nullptr;
     QAudioOutput* audio_ = nullptr;
+    MediaAudioTap* tap_ = nullptr;
     QImage latest_;
     QString error_;
 };
@@ -1481,6 +1499,7 @@ public:
             });
         QObject::connect(player_, &QMediaPlayer::errorOccurred, player_,
             [this](QMediaPlayer::Error, const QString& message) { error_ = message; });
+        tap_ = new MediaAudioTap(player_, input.id, &programAudioEngine(), player_);
         if (!path_.isEmpty()) {
             player_->setSource(QUrl::fromLocalFile(path_));
             player_->setLoops(QMediaPlayer::Infinite);
@@ -1565,6 +1584,7 @@ private:
     QVideoSink* sink_ = nullptr;
     QMediaPlayer* player_ = nullptr;
     QAudioOutput* audio_ = nullptr;
+    MediaAudioTap* tap_ = nullptr;
     QImage latest_;
     QString error_;
     QElapsedTimer clock_;

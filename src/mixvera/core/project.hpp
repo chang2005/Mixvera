@@ -16,6 +16,7 @@ struct ProjectOutputs {
     int recordingBitrateKbps = 6000;
     bool recordingFragmented = false;
     std::string recordingContainer = "mp4";
+    int audioBitrateKbps = 192;
 
     /// Fullscreen program output. -1 picks the second display automatically.
     int externalScreen = -1;

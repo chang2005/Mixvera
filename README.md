@@ -1,16 +1,18 @@
 # Mixvera
 
-Mixvera 是一个面向现场导播场景的开源切换台。`0.8.0` 提供双监视器导播工作区、21 类输入来源、场景合成、九种转场、四路下游叠加层、蓝绿幕抠像、七种标题样式（含 GT 标题包装渲染）、MultiCorder 多路录制、SRT / RTMP / RTSP / UDP 推流，以及 Web 控制器、Tally 灯、脚本、触发器与警报等控制能力。界面与全部文案支持简体中文。
+Mixvera 是一个面向现场导播场景的开源切换台。`0.9.0` 提供双监视器导播工作区、21 类输入来源、场景合成、九种转场、四路下游叠加层、蓝绿幕抠像、七种标题样式（含 GT 标题包装渲染）、**48 kHz 立体声混音总线**、MultiCorder 多路录制、带音频的 SRT / RTMP / RTSP / UDP 推流，以及 Web 控制器、Tally 灯、脚本、触发器与警报等控制能力。界面与全部文案支持简体中文。
 
-![Mixvera 0.8 中文工作区：即时回放预览、测试信号、MultiCorder 与页脚工具](docs/demo/mixvera-0.8-workspace-zh.png)
+**English documentation:** [README.en.md](README.en.md) · [CHANGELOG.en.md](CHANGELOG.en.md) · [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md) · [docs/DESIGN.en.md](docs/DESIGN.en.md) · [docs/UI-SPEC.en.md](docs/UI-SPEC.en.md) · [docs/DEMO.en.md](docs/DEMO.en.md)
+
+![Mixvera 0.9 中文工作区：节目 / 预览、转场列与带实时电平的调音台](docs/demo/mixvera-0.9-mixer-zh.png)
+
+![Mixvera 0.9 设置 → 音频输出：主增益、静音与录制音频开关](docs/demo/mixvera-0.9-settings-audio-zh.png)
 
 ![Mixvera 0.8 Input Select：流 / SRT 输入与抠像页](docs/demo/mixvera-0.8-input-stream-zh.png)
 
 ![Mixvera 0.8 Input Select：网页浏览器 / 视频通话 / Zoom](docs/demo/mixvera-0.8-input-browser-zh.png)
 
 ![Mixvera 0.8 设置 → 网络控制器：端口、LAN 与 Token](docs/demo/mixvera-0.8-settings-web-zh.png)
-
-![Mixvera 0.8 设置 → 脚本：JavaScript 控制实时切换台](docs/demo/mixvera-0.8-settings-scripting-zh.png)
 
 ## 功能总览
 
@@ -46,13 +48,16 @@ Mixvera 是一个面向现场导播场景的开源切换台。`0.8.0` 提供双�
 
 ### 音频
 
-- 调音台通道条：编号、名称、增益 dB、竖向推子（-60…+12 dB）、静音 / 独奏
-- 主输出电平表由真实输入设备驱动，带刻度与峰值保持
-- 音频监听：把所选输入设备环回到输出设备，支持音量控制
+- **48 kHz 立体声混音总线**：每个输入的 PCM 先按源采样率线性插值重采样到 48 kHz 立体声，再按增益 / 静音 / 独奏求和，最后写入主输出；总线始终连续输出（含静音），因此音轨与视频轨时长一致
+- 调音台通道条：编号、名称、增益 dB、竖向推子（-60…+12 dB）、静音 / 独奏、**实时峰值表**（150 ms 保持 + 6 dB/次回落）
+- 主输出推子与静音按钮、带刻度的主电平表（0 / -6 / -12 / -24 / -48 dB）
+- 音频来源：媒体文件、视频列表、视频延迟通过 `QAudioBufferOutput` 接入；摄像头与音频输入通过 `QAudioSource` 采集设备接入
+- **录制 / 推流带音频**：混音总线通过回环 TCP 端口送入 ffmpeg（stdin 已被 rawvideo 占用），AAC 192 kbps 默认；每次录制或推流各开一条独立音频通道，停止时先关闭音频再结束 ffmpeg，容器才能正常收尾
+- 音频监听：把混音总线送到所选输出设备，可用耳机避免啸叫
 
 ### 输出与控制
 
-- **录制**：ffmpeg H.264 MP4 / MKV，码率与容错 MP4 可配；`RecordingInfoDialog` 实时显示状态与文件信息
+- **录制**：ffmpeg H.264 + AAC MP4 / MKV，视频码率、音频码率与容错 MP4 可配；`RecordingInfoDialog` 实时显示状态与文件信息
 - **推流**：RTMP / RTSP / SRT / UDP / RIST，按 URL 自动选择封装
 - **MultiCorder**：每个输入独立录制一份干净 H.264 文件
 - **Web 控制器**：内置 HTTP 服务与触屏遥控页；`/api/status`、`/api/cut`、`/api/auto`、`/api/input/<name>`、`/api/transition/<name>`、`/api/snapshot`、`/api/alert`；支持 Token 与 LAN 开关
@@ -73,7 +78,7 @@ Mixvera 是一个面向现场导播场景的开源切换台。`0.8.0` 提供双�
 - Windows 10/11 x64
 - Qt 6.8.3 MinGW（Core / Gui / Widgets / Multimedia / Network / SerialPort / Qml）
 - MinGW 13.1、CMake ≥ 3.28、Ninja
-- ffmpeg（录制与推流需要，需在 `PATH` 中）
+- ffmpeg（录制、推流与流 / DVD 输入需要）。查找顺序：环境变量 `MIXVERA_FFMPEG` → 程序目录下的 `ffmpeg.exe` / `ffmpeg\bin\ffmpeg.exe` / `bin\ffmpeg.exe` → `PATH`
 - 可选：NDI 6 Runtime（NDI 输入）、桌面版 PowerPoint（PowerPoint 输入）、Microsoft Edge（浏览器输入）
 
 ## 从源码构建
@@ -119,8 +124,21 @@ ctest --test-dir build/mingw --output-on-failure
 ### 打包成独立运行
 
 ```powershell
-D:\Qt\6.8.3\mingw_64\bin\windeployqt.exe --release --no-translations --compiler-runtime build\mingw\Mixvera.exe
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
+
+脚本会构建、暂存到 `build/dist/Mixvera-<version>-windows-x64`、调用 `windeployqt --compiler-runtime`、校验依赖是否齐全、打出 zip，最后用「PATH 里只有系统目录、Qt 插件变量全部清空」的环境启动一次截图冒烟测试——只有这一步通过，zip 才会写出来。
+
+便携包为了在没装 Qt / MinGW 的电脑上直接运行做了四件事：
+
+| 措施 | 解决的问题 |
+| --- | --- |
+| `Mixvera.exe` 用 `-static-libgcc -static-libstdc++` 链接 | 导入表里不再有 `libgcc_s_seh-1.dll`、`libstdc++-6.dll` |
+| 随包写 `qt.conf`（`Prefix = .` / `Plugins = .`） | 目标机器上别的 Qt 程序把 `QT_PLUGIN_PATH` 指歪 |
+| 启动时把 `QT_PLUGIN_PATH` 指回程序目录 | 同上，双保险 |
+| 找不到 `platforms\qwindows.dll` 时弹窗说明 | 原来 Qt 静默中止，用户只看到一闪而过 |
+
+`-Ffmpeg <ffmpeg bin 目录>` 可以把 `ffmpeg.exe` / `ffprobe.exe` 放进包的 `ffmpeg\bin\`，这样目标机器完全不需要装 ffmpeg。
 
 ### 更新翻译
 
@@ -149,19 +167,19 @@ cmake --build build\mingw
 | `mixvera_project_tests` | 工程 JSON 往返、默认工程合法性、图层几何、Fly/Cube 转场键、叠加层往返与失效输入清理 |
 | `mixvera_ui_smoke_tests` | 真实界面：默认工程、CUT/AUTO/T-Bar、监视器出帧、场景选择不递归、叠加层按钮开关、快照落盘、竖屏画布切换、字幕逐句切换、抠像参数往返、标题预置保存/切换/删除、Input Select 21 类全覆盖、界面录制落盘、三套主题样式表完整且应用到主窗口 |
 | `mixvera_new_services_tests` | AppSettings JSON 往返与夹紧、ReplayBuffer、Web 控制器 HTTP / 鉴权 / 表单、Tally UDP 与重连重发、脚本宿主、警报分层绘制、设置对话框 16 页与 AppSettings 控件往返 |
-| `mixvera_media_tests` | 屏幕采集出帧、窗口枚举、采集画面合成非黑、七种标题样式出帧、竖屏字幕尺寸、倒计时/比分详情、绿幕与蓝幕抠像、抠像合成到底层场景、叠加层像素合成、Fly/Cube 转场渲染、标题包装出帧与 .NET 时钟格式、二维码结构、DataChangeIn 动画、文本更新保留动画时钟、ffmpeg 录制文件可生成 |
+| `mixvera_media_tests` | 屏幕采集出帧、窗口枚举、采集画面合成非黑、七种标题样式出帧、竖屏字幕尺寸、倒计时/比分详情、绿幕与蓝幕抠像、抠像合成到底层场景、叠加层像素合成、Fly/Cube 转场渲染、标题包装出帧与 .NET 时钟格式、二维码结构、DataChangeIn 动画、文本更新保留动画时钟、混音总线的增益 / 静音 / 独奏与削波、44.1 kHz 重采样、回环 TCP 音频流、ffmpeg 录制文件可生成、录制文件含双声道 AAC 音轨（ffprobe 校验） |
 
 ## 当前边界
 
-- 录制为**无声视频**：音频链路目前只做电平监测、监听、增益与静音状态，尚未混入输出
+- 混音是**采样级求和**：没有每条总线的均衡 / 压缩 / 噪声门 / 限幅，也没有辅助发送与多总线路由；超过 0 dBFS 的信号会被硬削波
 - DeckLink / AJA / Magewell 等采集卡需要厂商 SDK 与硬件，未实现
 - 抠像是整幅色度键控：没有区域遮罩或 AI 抠像；光线复杂或半透明物体需要调相似度 / 平滑度 / 溢色
 - 标题包装只读渲染常用子集：不渲染 GT 的 `Effect`（模糊 / 阴影）与 `DataFlags` 数据绑定，也不读取特效字幕、透明动画与在线标题；`.gtzip` 只支持 stored / deflated
 - 浏览器输入依赖可见的 Edge 应用窗口；PowerPoint 输入依赖本机桌面版 Office
 - NDI 输入要求系统已安装 NDI 5/6 Runtime；Mixvera 不捆绑、不下载运行库
 - Web 控制器是明文 HTTP，没有 TLS；启用 LAN 时必须设置 Token，或只在本机监听
-- 完整音频混音总线 / DSP / 路由、PTZ、Telestrator、Stinger 视频、数据源、硬件编码与多目的地推流不在本版范围
-- 依赖外部 `ffmpeg.exe`，仓库不内嵌二进制
+- 音频 DSP / 多总线路由、PTZ、Telestrator、Stinger 视频、数据源、硬件编码与多目的地推流不在本版范围
+- 依赖外部 `ffmpeg.exe`，仓库不内嵌二进制；发布包可用 `scripts/package.ps1 -Ffmpeg <ffmpeg bin 目录>` 把它放进 `ffmpeg\bin\`
 
 ## 目录
 

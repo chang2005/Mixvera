@@ -111,6 +111,10 @@ AppSettings AppSettings::load()
     result.audioOutputDevice = settingsString(settings, "audio/outputDevice");
     result.audioMonitor = settingsBool(settings, "audio/monitorEnabled", false);
     result.audioMonitorVolume = settingsInt(settings, "audio/monitorVolume", 100, 0, 100);
+    result.masterGainDb = static_cast<float>(
+        settingsInt(settings, "audio/masterGainDb", 0, -60, 12));
+    result.masterMuted = settingsBool(settings, "audio/masterMuted", false);
+    result.recordAudio = settingsBool(settings, "audio/recordAudio", true);
 
     result.webControllerEnabled = settingsBool(settings, "web/enabled", false);
     result.webControllerPort = settingsInt(settings, "web/port", 8089, 1024, 65535);
@@ -156,6 +160,9 @@ void AppSettings::save() const
     settings.setValue("audio/outputDevice", audioOutputDevice);
     settings.setValue("audio/monitorEnabled", audioMonitor);
     settings.setValue("audio/monitorVolume", audioMonitorVolume);
+    settings.setValue("audio/masterGainDb", static_cast<int>(masterGainDb));
+    settings.setValue("audio/masterMuted", masterMuted);
+    settings.setValue("audio/recordAudio", recordAudio);
 
     settings.setValue("web/enabled", webControllerEnabled);
     settings.setValue("web/port", webControllerPort);
@@ -198,6 +205,9 @@ QJsonObject AppSettings::toJson() const
     audio.insert("outputDevice", audioOutputDevice);
     audio.insert("monitor", audioMonitor);
     audio.insert("volume", audioMonitorVolume);
+    audio.insert("masterGainDb", static_cast<int>(masterGainDb));
+    audio.insert("masterMuted", masterMuted);
+    audio.insert("recordAudio", recordAudio);
 
     QJsonObject web;
     web.insert("enabled", webControllerEnabled);
@@ -253,6 +263,10 @@ void AppSettings::fromJson(const QJsonObject& object)
     audioOutputDevice = audio.value("outputDevice").toString(audioOutputDevice);
     audioMonitor = audio.value("monitor").toBool(audioMonitor);
     audioMonitorVolume = std::clamp(audio.value("volume").toInt(audioMonitorVolume), 0, 100);
+    masterGainDb = static_cast<float>(std::clamp(audio.value("masterGainDb")
+            .toInt(static_cast<int>(masterGainDb)), -60, 12));
+    masterMuted = audio.value("masterMuted").toBool(masterMuted);
+    recordAudio = audio.value("recordAudio").toBool(recordAudio);
 
     const QJsonObject web = object.value("web").toObject();
     webControllerEnabled = web.value("enabled").toBool(webControllerEnabled);
